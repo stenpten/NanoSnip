@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280, initial-scale=1">
+<title>NanoSnip · 16 秒产品演示</title>
+<style>
+  * { box-sizing:border-box }
+  html,body,main { width:1280px; height:720px; background:#000; margin:0; overflow:hidden }
+  body {
+    font-family:-apple-system,"SF Pro Display","Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+    color:#f5f5f7; font-variant-numeric:tabular-nums; user-select:none;
+  }
+  main { position:relative; isolation:isolate }
+  svg { display:block; fill:currentColor }
+  .mid { text-anchor:middle }
+  .end { text-anchor:end }
+  .line { fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+  .mono { font-family:Consolas,"SFMono-Regular",Menlo,monospace }
+  .secondary { fill:#989da9 }
+  .badge { font-size:26px; font-weight:700; text-anchor:middle; fill:white }
+  #toast {
+    position:absolute; top:318px; left:407px; width:466px; height:84px;
+    display:flex; justify-content:center; align-items:center; gap:15px;
+    border-radius:44px; opacity:0; white-space:nowrap;
+    border:1px solid #ffffff3b; background:linear-gradient(165deg,#434852cf,#171b24de);
+    backdrop-filter:blur(26px) saturate(130%); box-shadow:inset 0 1px #ffffff18,0 12px 42px #0008;
+    font-size:24px; font-weight:600;
+  }
+</style>
+<main aria-label="NanoSnip 截图与标注功能演示">
+<svg width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+  <title id="title">NanoSnip</title>
+  <desc id="desc">快捷键唤醒，拖动框选，打码和标注，复制截图。编辑器空闲 20 秒后自动退出，仅保留托盘进程。</desc>
+  <defs>
+    <linearGradient id="blue" x2="1" y2=".2">
+      <stop stop-color="#3370ff"/><stop offset="1" stop-color="#5e9bff"/>
+    </linearGradient>
+    <linearGradient id="tile" x2=".24" y2="1">
+      <stop stop-color="#70abff"/><stop offset=".6" stop-color="#3370ff"/><stop offset="1" stop-color="#2056e9"/>
+    </linearGradient>
+    <linearGradient id="silver" x2=".13" y2="1">
+      <stop stop-color="#fff"/><stop offset=".45" stop-color="#f5f5f7"/><stop offset="1" stop-color="#a5adbd"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".15" y2="1">
+      <stop stop-color="#404554"/><stop offset=".6" stop-color="#242935"/><stop offset="1" stop-color="#191c24"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".22" y2="1">
+      <stop stop-color="#fff" stop-opacity=".46"/><stop offset=".45" stop-color="#fff" stop-opacity=".11"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".21"/>
+    </linearGradient>
+    <linearGradient id="panel" x2=".75" y2="1">
+      <stop stop-color="#191c24"/><stop offset="1" stop-color="#13151b"/>
+    </linearGradient>
+    <radialGradient id="stage">
+      <stop stop-color="#0a0d14"/><stop offset="1" stop-color="#000"/>
+    </radialGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#3370ff" stop-opacity=".25"/><stop offset="1" stop-color="#3370ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fold" x1=".25" y1="0" x2=".58" y2="1">
+      <stop stop-color="#101525"/><stop offset=".42" stop-color="#15284a"/>
+      <stop offset=".76" stop-color="#244686"/><stop offset="1" stop-color="#649bfa"/>
+    </linearGradient>
+    <linearGradient id="shine">
+      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".6" stop-color="#eaf2ff" stop-opacity=".22"/>
+      <stop offset=".66" stop-color="#fff" stop-opacity=".37"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="lift" x="-40%" y="-60%" width="180%" height="230%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="9" stdDeviation="12" flood-color="#000" flood-opacity=".53"/>
+    </filter>
+    <filter id="shadow" x="-100%" y="-100%" width="300%" height="300%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".57"/>
+    </filter>
+    <g id="logo">
+      <rect width="100" height="100" rx="24" fill="url(#tile)" stroke="url(#rim)" stroke-width="1.4"/>
+      <path d="M42 23H23V42 M58 23H77V42 M42 77H23V58 M58 77H77V58"
+            fill="none" stroke="white" stroke-width="9" stroke-linecap="square" stroke-linejoin="round"/>
+      <rect x="43.5" y="43.5" width="13" height="13" rx="2" fill="white"/>
+    </g>
+    <clipPath id="bounds"><rect x="128" y="68" width="1024" height="560" rx="20"/></clipPath>
+    <clipPath id="zoomBounds"><rect width="150" height="70" rx="9"/></clipPath>
+    <clipPath id="crop"><rect id="cropRect"/></clipPath>
+    <clipPath id="reveal"><rect id="cover" width="0" height="36"/></clipPath>
+    <g id="handle"><rect x="-5.5" y="-5.5" width="11" height="11" rx="2" fill="#fff" stroke="#3370ff" stroke-width="2"/></g>
+    <g id="exchange" class="line" stroke-width="2">
+      <path d="M-42 -5H42L35 -12M42 5H-42L-35 12"/>
+    </g>
+  </defs>
+  <rect id="backplate" width="1280" height="720" fill="#000"/>
+  <ellipse id="ambient" cx="640" cy="340" rx="640" ry="395" fill="url(#stage)"/>
+
+  <!-- 01 · The tray icon is drawn from the finder corners in host/tray.go. -->
+  <g id="intro" class="mid">
+    <g id="brand">
+      <ellipse cx="640" cy="245" rx="186" ry="132" fill="url(#halo)"/>
+      <use href="#logo" transform="translate(586 184) scale(1.08)"/>
+    </g>
+    <text id="name" x="637" y="418" font-size="120" font-weight="700" letter-spacing="-6" fill="url(#silver)">NanoSnip</text>
+    <text id="tagline" x="640" y="498" font-size="32" fill="#b2b6c0" font-weight="500">仅 <tspan fill="#f5f5f7" font-weight="600">2.1 MB</tspan> 常驻，快到无感。</text>
+  </g>
+
+  <g id="desktop">
+    <g id="wallpaper">
+      <rect width="1280" height="720" fill="#080c15"/>
+      <g id="waves">
+        <path d="M-120 42Q315 809 779 380T1470 -152V-160H-120Z" fill="url(#fold)" opacity=".52"/>
+        <path d="M-120 168C224 792 820 -70 1440 564V-150H-120Z" fill="url(#fold)" opacity=".67"/>
+        <path d="M-90 577C297 54 1130 916 1460 107V880H-90Z" fill="url(#fold)" transform="rotate(180 640 360)" opacity=".41"/>
+        <path d="M-90 420C210 802 966 105 1430 356V915H-90Z" fill="url(#fold)" opacity=".49"/>
+      </g>
+    </g>
+
+    <g id="window">
+      <rect x="128" y="68" width="1024" height="560" rx="20" fill="url(#panel)" filter="url(#lift)"/>
+      <g clip-path="url(#bounds)">
+        <rect x="128" y="68" width="1024" height="62" fill="#ffffff" opacity=".04"/>
+        <g>
+          <circle cx="151" cy="99" r="7" fill="#ff5f57"/><circle cx="172" cy="99" r="7" fill="#febc2e"/><circle cx="193" cy="99" r="7" fill="#28c840"/>
+        </g>
+        <g class="line" color="#9299a7">
+          <path d="M263 92l-7 7 7 7M285 92l7 7-7 7"/>
+          <path d="M572 87h11l7 7v17h-18zM583 87v7h7M579 98l-3 3 3 3M583 98l3 3-3 3" color="#7aaaff" stroke-width="1.7"/>
+          <rect x="1042" y="89" width="22" height="20" rx="3"/><path d="M1053 89v20"/>
+        </g>
+        <text x="601" y="106" font-weight="600" font-size="21">capture.go</text>
+        <rect x="952" y="83" width="36" height="32" rx="9" fill="#3370ff"/>
+        <path d="M967 92L978 99 967 106Z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M1001 97l5 5 5-5" class="line" color="#989fac"/>
+        <g fill="#a4aab7"><circle cx="1095" cy="99" r="2.3"/><circle cx="1104" cy="99" r="2.3"/><circle cx="1113" cy="99" r="2.3"/></g>
+
+        <foreignObject x="128" y="124" width="1024" height="462">
+          <canvas id="code" width="1024" height="462" aria-label="capture.go 源代码"></canvas>
+        </foreignObject>
+        <g font-size="17" class="secondary">
+          <g class="line" color="#a2a9b9" stroke-width="1.7">
+            <circle cx="164" cy="597" r="2.8"/><circle cx="164" cy="611" r="2.8"/><circle cx="176" cy="597" r="2.8"/>
+            <path d="M164 600v8c0-6 12-1 12-8M254 604l4 4 9-10"/>
+          </g>
+          <text x="189" y="610">main</text><text x="276" y="610">已保存</text>
+          <text x="846" y="610">Ln 7, Col 5</text><text x="976" y="610">UTF-8</text><text x="1081" y="610" fill="#88b4ff" font-weight="600">Go</text>
+        </g>
+        <g id="annotations" clip-path="url(#crop)">
+          <g id="mosaic" clip-path="url(#reveal)" shape-rendering="crispEdges"></g>
+          <path id="wedge" fill="#f54a45"/>
+          <g id="one">
+            <circle r="22" fill="#f54a45" stroke="white" stroke-width="3"/>
+            <text class="badge" y="9">1</text>
+          </g>
+          <g id="two">
+            <path id="bubble" fill="#f54a45" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+            <text class="badge" y="9">2</text>
+          </g>
+          <rect id="editBox" x="710" y="298" width="335" height="58" rx="4" fill="none" stroke="#639cff" stroke-dasharray="6 4" stroke-width="2"/>
+          <text id="note" x="724" y="339" font-size="32" font-weight="600" fill="#ff5752" letter-spacing="-.6"><tspan id="typing"></tspan><tspan id="caret" font-weight="400" fill="#669fff">|</tspan></text>
+          <rect id="flash" width="1280" height="720" fill="white"/>
+          <rect id="sweep" x="-180" y="40" width="360" height="620" fill="url(#shine)"/>
+        </g>
+      </g>
+      <rect x="128.5" y="68.5" width="1023" height="559" rx="20" fill="none" stroke="#fff" stroke-opacity=".13"/>
+    </g>
+    <g id="hotkeys" filter="url(#lift)" class="mid" font-size="29" font-weight="600">
+      <text x="550" y="666" fill="#d6dcec" font-weight="400">+</text>
+      <text x="750" y="666" fill="#d6dcec" font-weight="400">+</text>
+    </g>
+    <path id="shade" fill-rule="evenodd" fill="#02050d"/>
+    <g id="selection">
+      <rect id="frame" fill="none" stroke="#3370ff" stroke-width="2.5"/>
+      <g id="size">
+        <rect width="142" height="36" rx="18" fill="#1b1f28" stroke="url(#rim)"/>
+        <text id="dimensions" class="mid" x="71" y="25" font-size="20" font-weight="600"></text>
+      </g>
+      <g id="handles"></g>
+    </g>
+    <g id="zoom" class="mono">
+      <rect width="158" height="126" rx="13" fill="#191c24" filter="url(#lift)" stroke="url(#rim)"/>
+      <g transform="translate(4 4)" clip-path="url(#zoomBounds)">
+        <g id="pixels" shape-rendering="crispEdges"></g>
+        <path id="grid" fill="none" stroke="white" stroke-opacity=".13"/>
+        <path d="M0 35H68M82 35H150M75 0V28M75 42V70" stroke="white" stroke-width="3"/>
+        <path d="M0 35H68M82 35H150M75 0V28M75 42V70" stroke="#3370ff" stroke-width="1.5"/>
+        <rect x="68" y="28" width="14" height="14" fill="none" stroke="#3370ff" stroke-width="2"/>
+        <rect x="69" y="29" width="12" height="12" fill="none" stroke="white" stroke-width="2"/>
+      </g>
+      <rect id="swatch" x="13" y="85" width="30" height="30" rx="6" stroke="#ffffff49"/>
+      <text id="hex" x="54" y="97" font-size="19" font-weight="600"></text>
+      <text id="pos" x="54" y="116" fill="#c3c9d7" font-size="14"></text>
+    </g>
+    <g id="toolbar">
+      <rect x="292" y="624" width="778" height="60" rx="14" fill="white" filter="url(#lift)"/>
+      <path d="M738 641v26M846 641v26M948 641v26" stroke="#d6dae1" stroke-width="1.3"/>
+      <g id="icons"></g>
+      <g id="done">
+        <rect id="doneBg" x="-51" y="-21" width="102" height="42" rx="9" fill="#3370ff"/>
+        <path class="line" color="white" d="M-35 0l6 6 12-13"/>
+        <text x="-7" y="7" fill="white" font-size="21" font-weight="600">完成</text>
+      </g>
+    </g>
+    <g id="cursor">
+      <circle id="click" fill="none" stroke="#71a8ff" stroke-width="2.4"/>
+      <circle id="brush" r="18" fill="#3370ff" fill-opacity=".16" stroke="white" stroke-width="1.6"/>
+      <g filter="url(#shadow)">
+        <path id="pointer" d="M0 0L2 29 9 22 15 34 21 31 15 19 25 18Z" fill="#11151d" stroke="white" stroke-width="2.25" stroke-linejoin="round"/>
+        <g id="cross" fill="none">
+          <path d="M-15 0H-4M4 0H15M0-15V-4M0 4V15" stroke="black" stroke-width="4"/>
+          <path d="M-15 0H-4M4 0H15M0-15V-4M0 4V15" stroke="#fff" stroke-width="2"/>
+        </g>
+      </g>
+    </g>
+    <rect id="veil" width="1280" height="720" fill="#000"/>
+  </g>
+
+  <!-- 04 · Process lifetime and resident memory, on the same scale. -->
+  <g id="finale">
+    <g id="flow" font-size="24" font-weight="600">
+      <use href="#logo" transform="translate(144 116) scale(.56)"/>
+      <text x="218" y="138">Go Host</text>
+      <text x="218" y="168" font-size="19" fill="#91baff" font-weight="400">常驻 2.1 MB</text>
+      <use href="#exchange" transform="translate(401 144) scale(.8)" color="#649afa"/>
+      <g transform="translate(483 119)" class="line" color="#8fbaff" stroke-width="2.6">
+        <rect x="6" y="6" width="38" height="38" rx="7"/><rect x="17" y="17" width="16" height="16" rx="3"/>
+        <path d="M16 0v6M25 0v6M34 0v6M16 44v6M25 44v6M34 44v6M0 16h6M0 25h6M0 34h6M44 16h6M44 25h6M44 34h6"/>
+      </g>
+      <text x="549" y="152">Shared Memory</text>
+      <g id="editor">
+        <use href="#exchange" transform="translate(803 144) scale(.8)" color="#649afa"/>
+        <g transform="translate(883 120)" class="line" stroke-width="2.5" color="#a6c8ff">
+          <rect x="0" y="2" width="51" height="44" rx="6"/><path d="M0 14h51M8 8h1M15 8h1M22 8h1M17 24l-5 6 5 6M34 24l5 6-5 6M28 22l-5 16"/>
+        </g>
+        <text x="950" y="138">.NET 8 WPF Editor</text>
+        <text id="timeout" x="950" y="168" class="secondary" font-size="19" font-weight="400">20s 自动退出</text>
+      </g>
+      <text id="released" x="950" y="168" fill="#a7abb5" font-size="18" font-weight="400">已自动退出 · 内存已归还</text>
+    </g>
+    <g id="readout">
+      <g id="digits" class="mid" font-size="178" font-weight="700" fill="url(#silver)"></g>
+      <text x="0" y="382" id="unit" font-size="78" font-weight="600" fill="url(#silver)" letter-spacing="-3">MB</text>
+      <g id="reduction">
+        <rect width="134" height="56" rx="28" fill="url(#blue)"/>
+        <path d="M26 16v24m-9-9 9 9 9-9" class="line" stroke-width="3"/>
+        <text x="46" y="39" font-size="32" font-weight="700" fill="white">98%</text>
+      </g>
+    </g>
+    <g id="chart" font-size="22" font-weight="500">
+      <text x="164" y="490" fill="#a6abb5">传统常驻 / Electron</text>
+      <text x="164" y="555" font-weight="600">NanoSnip</text>
+      <g fill="#191c24">
+        <rect x="390" y="469" width="575" height="26" rx="13"/>
+        <rect x="390" y="534" width="575" height="26" rx="13"/>
+      </g>
+      <rect id="oldBar" x="390" y="469" height="26" rx="13" fill="#6c707b"/>
+      <rect id="newBar" x="390" y="534" height="26" rx="13" ry="13" fill="url(#blue)"/>
+      <text x="1116" y="490" class="end" fill="#bbbfc8" font-size="24">120.2 MB</text>
+      <text id="amount" x="1116" y="555" class="end" fill="#699fff" font-size="24" font-weight="600">2.1 MB</text>
+    </g>
+    <text id="foot" x="640" y="657" font-size="21" fill="#989ca7" class="mid" xml:space="preserve">2.7 MB 总大小   ·   100% 纯离线   ·   开源双进程架构</text>
+  </g>
+</svg>
+<div id="toast"><svg width="38" height="38" viewBox="0 0 38 38">
+  <circle cx="19" cy="19" r="19" fill="url(#blue)"/>
+  <path id="check" d="M10 19l6 6 12-13" class="line" pathLength="1" stroke-dasharray="1" stroke-width="3.3"/>
+</svg>已复制 1:1 高清截图到剪贴板</div>
+</main>
+<script>
+"use strict";
+window.ANIMATION_DURATION = 16.0;
+(() => {
+  const manual = new URLSearchParams(location.search).get('manual') === '1';
+  const $ = id => document.getElementById(id);
+  function attr(node, props) {
+    for (const [name, value] of Object.entries(props)) {
+      if (node.getAttribute(name) !== String(value)) node.setAttribute(name, value);
+    }
+    return node;
+  }
+  function svg(parent, tag, props = {}, text = '') {
+    const node = document.createElementNS(parent.namespaceURI, tag);
+    parent.appendChild(node);
+    if (text) node.textContent = text;
+    return attr(node, props);
+  }
+  const clamp = n => Math.max(0, Math.min(1,n));
+  const mix = (a,b,p) => a+(b-a)*p;
+  const out = p => 1-(1-p)**3;
+  const expo = p => (1-2**(-10*p))/(1-2**-10);
+  const smooth = p => p<.5 ? 4*p**3 : 1-4*(1-p)**3;
+  const spring = p => 1-(1-p)**3*Math.cos(p*6.3);
+  const ramp = (t,a,b,ease=out) => ease(clamp((t-a)/(b-a)));
+  const linear = p => p;
+  const pulse = (t,start,hold=.055) => ramp(t,start,start+.055)*(1-ramp(t,start+.055+hold,start+.21+hold));
+  const move = (x,y,s=1) => 'translate('+x+' '+y+') scale('+s+')';
+  const around = (x,y,s,dy=0) => move(x,y+dy,s)+' translate('+(-x)+' '+(-y)+')';
+  const layer = (id,opacity,transform) => attr($(id),transform===undefined ?
+    {opacity:clamp(opacity)} : {opacity:clamp(opacity),transform});
+
+  const keys = [['Ctrl',462,114],['Shift',650,134],['A',824,84]].map(([label,x,w])=>{
+    const key=svg($('hotkeys'),'g');
+    const box={x:-w/2,y:-35,width:w,height:70,rx:16};
+    const glow=svg(key,'ellipse',{rx:w,ry:71,fill:'url(#halo)'});
+    svg(key,'rect',{...box,y:-29,fill:'#0e121b',stroke:'#ffffff3d'});
+    svg(key,'rect',{...box,fill:'url(#glass)',stroke:'url(#rim)','stroke-width':1.5});
+    const flash=svg(key,'rect',{...box,fill:'url(#tile)',stroke:'#b5dcff','stroke-width':2});
+    svg(key,'text',{y:10},label);
+    return {x,key,flash,glow};
+  });
+
+  // The visible code, loupe and mosaic share a single 1:1 pixel buffer.
+  const canvas=$('code'), ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+  const mono='Consolas, "SFMono-Regular", Menlo, monospace';
+  ctx.translate(-128,-124);
+  function block(x,y,w,h,color) {
+    ctx.fillStyle=color;
+    ctx.fillRect(x,y,w,h);
+  }
+  block(128,124,1024,462,'#171a21');
+  block(128,124,1024,6,'#22252d');
+  for(const y of [130,579]) block(128,y,1024,1,'#30343e');
+  block(204,393,948,42,'#1c2434');
+  block(204,131,1,448,'#292d35');
+  block(285,355,1,164,'#30343d');
+  block(1139,150,5,143,'#373b44');
+  ctx.font='21px '+mono;
+  ctx.textAlign='right';
+  for(let i=1;i<=10;i++) {
+    ctx.fillStyle=i===7?'#93b9ff':'#747e8e';
+    ctx.fillText(String(i),178,129+42*i);
+  }
+  ctx.textAlign='left';
+  ctx.font='27px '+mono;
+  const colors={keyword:'#71a7ff', call:'#a3d4ff', literal:'#b6caff', code:'#e2e6ef'};
+  function line(n,x,source) {
+    const tokens=source.split(/(".*?"|\b(?:package|const|func|return|capture|mapShared|blit|int|4)\b)/g);
+    for(const word of tokens) {
+      const kind=/^(package|const|func|return)$/.test(word)?'keyword':
+        /^(capture|mapShared|blit)$/.test(word)?'call':/^("|int|4)/.test(word)?'literal':'code';
+      ctx.fillStyle=colors[kind];
+      ctx.fillText(word,x,129+42*n);
+      x+=ctx.measureText(word).width;
+    }
+    return x;
+  }
+  line(1,230,'package main');
+  const secret='sk-live-9f8a****3c21';
+  const secretEnd=line(3,230,'const apiKey = "'+secret+'"');
+  line(5,230,'func capture(w, h int) frame {');
+  line(6,289,'size := w * h * 4');
+  const coreEnd=line(7,289,'mem := mapShared(size)');
+  const blitEnd=line(8,289,'blit(mem, w, h)');
+  line(9,289,'return frame{mem}');
+  line(10,230,'}');
+  const source=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  const index=(x,y)=>4*((y-124)*canvas.width+x-128);
+  function sample(x,y) {
+    const i=index(x,y);
+    return '#'+(source[i]*65536+source[i+1]*256+source[i+2]).toString(16).padStart(6,'0').toUpperCase();
+  }
+  const pixels=[];
+  let grid='';
+  for(let j=0;j<7;j++) {
+    grid+='M0 '+(10*j+.5)+'h150';
+    for(let i=0;i<15;i++) {
+      if(!j) grid+='M'+(10*i+.5)+' 0v70';
+      pixels.push({dx:i-7,dy:j-3,cell:svg($('pixels'),'rect',{x:i*10,y:j*10,width:10,height:10})});
+    }
+  }
+  attr($('grid'),{d:grid});
+
+  const crop={x:210,y:130,width:860,height:450};
+  const right=crop.x+crop.width, bottom=crop.y+crop.height;
+  attr($('cropRect'),crop);
+  for(const u of [0,.5,1]) for(const v of [0,.5,1]) {
+    if(u===.5 && v===.5) continue;
+    svg($('handles'),'use',{href:'#handle',x:crop.x+crop.width*u,y:crop.y+crop.height*v});
+  }
+  const tileX=Math.floor(secretEnd-ctx.measureText('"'+secret+'"').width)-4;
+  const tileY=228, columns=Math.ceil((secretEnd+4-tileX)/12), keyEnd=tileX+columns*12;
+  attr($('mosaic'),{transform:move(tileX,tileY)});
+  for(let col=0;col<columns;col++) for(let row=0;row<3;row++) {
+    const rgb=[0,0,0];
+    for(let j=0;j<12;j++) for(let i=0;i<12;i++) {
+      const k=index(tileX+col*12+i,tileY+row*12+j);
+      for(let c=0;c<3;c++) rgb[c]+=source[k+c];
+    }
+    const fill='rgb('+rgb.map(n=>Math.round(n/144)).join(',')+')';
+    svg($('mosaic'),'rect',{x:col*12,y:row*12,width:12,height:12,fill});
+  }
+
+  const toolPaths=[
+    'M3 5H21V19H3Z',
+    'M22 12a10 8 0 1 1-20 0 10 8 0 1 1 20 0',
+    'M4 20L20 4M11 4H20V13',
+    'M4 16L17 3L21 7L8 20L3 21ZM14 6L18 10',
+    'M4 13L15 2L22 9L11 20ZM6 15L3 18L6 21L9 18M12 22H22',
+    'M2 2h7v7H2ZM15 2h7v7h-7ZM9 9h6v6H9ZM2 15h7v7H2ZM15 15h7v7h-7Z',
+    'M12 2C10 6 5 11 5 15A7 7 0 0 0 19 15C19 11 14 6 12 2ZM9 15Q9 17 11 18',
+    'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M10 9l2-1v8m-2 0h4',
+    'M4 8V4H20V8M12 4V20M8 20H16',
+    'M8 5L2 11L8 17M3 11H16A5 5 0 1 1 16 21H11',
+    'M16 5L22 11L16 17M21 11H8A5 5 0 1 0 8 21H13',
+    'M12 2V16M6 10L12 16L18 10M3 16V21H21V16',
+    'M5 5L19 19M19 5L5 19'
+  ];
+  const tools=toolPaths.map((d,i)=>{
+    const x=324+i*48+(i>=9?12:0)+(i>=11?12:0);
+    const g=svg($('icons'),'g');
+    const bg=svg(g,'rect',{x:-20,y:-20,width:40,height:40,rx:8,fill:'#3370ff'});
+    svg(g,'path',{d,transform:'translate(-13 -13) scale(1.0833)',
+      class:i===5?'':'line',fill:'currentColor','stroke-width':i===8?2.6:2});
+    return {g,bg,x};
+  });
+
+  const toolY=654, doneX=1008;
+  const actions=[[5,6.1],[2,7.39],[7,8.53],[8,9.71]];
+  const arrow=[979,367], target=[coreEnd+13,414];
+  const badge1=[keyEnd+54,246], badge2=[717,514], tail=[blitEnd+15,457];
+  const note='Zero-copy · 2.1 MB';
+  const glide=p=>p*p*(3-2*p);
+  // Each leg ends at the actual mouse-down or mouse-up point.
+  const path=[
+    [3.25,3.71,crop.x,crop.y,47],
+    [3.8,4.88,right,bottom,0],
+    [5.8,6.1,tools[5].x,toolY,28],
+    [6.19,6.54,tileX+12,246,-33],
+    [6.58,7.06,keyEnd-12,246,0],
+    [7.1,7.39,tools[2].x,toolY,30],
+    [7.48,7.88,...arrow,-42],
+    [7.92,8.26,...target,0],
+    [8.3,8.53,tools[7].x,toolY,-17],
+    [8.61,8.93,...badge1,27],
+    [9,9.21,...badge2,-22],
+    [9.24,9.47,...tail,0],
+    [9.5,9.71,tools[8].x,toolY,16],
+    [9.78,9.98,724,328,-16],
+    [10.03,10.45,1012,490,-15],
+    [11.7,11.94,doneX,toolY,-11]
+  ];
+  function position(t) {
+    let x=903,y=356;
+    for(const [a,b,u,v,bow] of path) {
+      if(t<a) break;
+      if(t>=b) { x=u; y=v; continue; }
+      const p=ramp(t,a,b,glide);
+      const k=4*p*(1-p)*bow/Math.hypot(u-x,v-y);
+      return [mix(x,u,p)-(v-y)*k,mix(y,v,p)+(u-x)*k];
+    }
+    return [x,y];
+  }
+  const taps=[3.72,...actions.map(([,time])=>time),6.55,7.89,8.93,9.22,9.98,11.94];
+  function opening(t) {
+    const leave=ramp(t,1.8,2.05,smooth);
+    layer('intro',1-leave,around(640,353,1-.05*leave,-15*leave));
+    const brand=ramp(t,0,.6,spring);
+    layer('brand',ramp(t,0,.34),around(640,238,.82+.18*brand,16*(1-brand)));
+    const title=ramp(t,.06,.72,expo);
+    layer('name',ramp(t,.06,.48),move(0,35*(1-title)));
+    const sub=ramp(t,.21,.8);
+    layer('tagline',sub,move(0,22*(1-sub)));
+    layer('ambient',Math.max(ramp(t,0,.5)*(1-leave),ramp(t,13,13.3)*(1-ramp(t,15.6,16,smooth))));
+    const enter=ramp(t,1.8,2.34), exit=ramp(t,13,13.23,smooth);
+    layer('desktop',ramp(t,1.8,2.09,glide)*(1-exit));
+    layer('window',1,around(640,348,.92+.08*enter-.035*exit,32*(1-enter)));
+    layer('waves',1,move(-24*(1-enter),0));
+    const keysIn=ramp(t,2.12,2.34), keysOut=ramp(t,3.1,3.29,smooth);
+    layer('hotkeys',keysIn*(1-keysOut),move(0,21*(1-keysIn)+18*keysOut));
+    keys.forEach(({x,key,flash,glow},i)=>{
+      const pop=ramp(t,2.12+i*.045,2.5+i*.045,spring);
+      const down=ramp(t,2.57+i*.086,2.66+i*.086)*(1-ramp(t,3.02,3.17));
+      attr(key,{transform:move(x,656+5*down+22*(1-pop),.9+.1*pop-.048*down)});
+      attr(glow,{opacity:down});
+      attr(flash,{opacity:down*.84});
+    });
+  }
+  function selection(t,x,y) {
+    const close=ramp(t,12,12.13);
+    const w=t<3.72?0:t>=4.9?crop.width:Math.round(x)-crop.x;
+    const h=t<3.72?0:t>=4.9?crop.height:Math.round(y)-crop.y;
+    attr($('shade'),{d:'M0 0H1280V720H0Z M'+crop.x+' '+crop.y+'h'+w+'v'+h+'h-'+w+'Z',
+      opacity:.65*ramp(t,3.2,3.42)*(1-close)});
+    attr($('frame'),{x:crop.x,y:crop.y,width:w,height:h});
+    layer('selection',t>=3.72?1-close:0);
+    layer('size',ramp(t,3.72,3.82),move(crop.x,crop.y-46));
+    $('dimensions').textContent=w+' × '+h;
+    layer('handles',ramp(t,4.9,4.98));
+    const zoomIn=ramp(t,3.71,3.83), zoomOut=ramp(t,4.9,5.01);
+    layer('zoom',zoomIn*(1-zoomOut),move(x+18,y+10,.86+.14*zoomIn-.14*zoomOut));
+    const sx=t<3.71?crop.x:t>=4.9?right:x, sy=t<3.71?crop.y:t>=4.9?bottom:y;
+    const hex=sample(sx,sy);
+    for(const {dx,dy,cell} of pixels) attr(cell,{fill:sample(sx+dx,sy+dy)});
+    attr($('swatch'),{fill:hex});
+    $('hex').textContent=hex;
+    $('pos').textContent='X '+sx+' Y '+sy;
+
+    const bar=ramp(t,4.9,5.14,spring);
+    layer('toolbar',ramp(t,4.9,4.95)*(1-close),around(995,624,.94+.06*bar-.04*close,16*(1-bar)+15*close));
+    const active=actions.findLast(([,start])=>t>=start);
+    tools.forEach(({x,g,bg},i)=>{
+      const selected=active?.[0]===i;
+      const press=selected?pulse(t,active[1],0):0;
+      attr(g,{transform:move(x,toolY,1-.14*press),opacity:(i===10 || (i===9 && t<6.55)) ? .33 : 1,
+        color:i===12?'#f54a45':selected?'#fff':'#202631'});
+      attr(bg,{opacity:selected?1:0});
+    });
+    const press=pulse(t,11.94,0);
+    attr($('done'),{transform:move(doneX,toolY,1-.09*press)});
+    attr($('doneBg'),{fill:press>.3?'#205bdc':'#3370ff'});
+  }
+
+  function annotations(t,x,y) {
+    const extent=t<6.55?0:t>=7.06?columns*12:Math.min(columns*12,x-tileX+18);
+    attr($('cover'),{width:extent});
+    const dx=target[0]-arrow[0], dy=target[1]-arrow[1];
+    const len=t<7.92?0:t>=8.26?Math.hypot(dx,dy):Math.hypot(x-arrow[0],y-arrow[1]);
+    const head=Math.min(.62*len,44), neck=len-head*.77, base=len-head, w=head*.45;
+    attr($('wedge'),{transform:move(...arrow)+' rotate('+Math.atan2(dy,dx)*180/Math.PI+')',
+      d:['M',0,-1,'L',neck,-w*.35,base,-w,len,0,base,w,neck,w*.35,0,1,'Z'].join(' ')});
+    layer('one',ramp(t,8.93,9),move(...badge1,ramp(t,8.93,9.13,spring)));
+    const pop=ramp(t,9.22,9.39,spring);
+    layer('two',ramp(t,9.22,9.28),move(...badge2,pop));
+    const tx=tail[0]-badge2[0],ty=tail[1]-badge2[1];
+    const distance=t<9.24?0:t>=9.47?Math.hypot(tx,ty):Math.hypot(x-badge2[0],y-badge2[1]);
+    const tip=distance/Math.max(.01,pop);
+    attr($('bubble'),{transform:'rotate('+Math.atan2(ty,tx)*180/Math.PI+')',
+      d:tip<=22?'M22 0a22 22 0 1 0-44 0a22 22 0 1 0 44 0Z':
+        'M20 -9.165A22 22 0 1 0 20 9.165L'+tip+' 0Z'});
+    const typed=Math.floor(note.length*ramp(t,10,10.43,linear));
+    $('typing').textContent=note.slice(0,typed);
+    const edit=ramp(t,9.98,10.03)*(1-ramp(t,10.44,10.5));
+    layer('editBox',edit);
+    layer('caret',edit);
+  }
+
+  function pointer(t,x,y) {
+    const tap=Math.max(...taps.filter(a=>a<=t),-1);
+    const down=pulse(t,tap,.01), ripple=ramp(t,tap,tap+.25);
+    const brush=t>=6.45 && t<7.1;
+    const precise=(t>=3.24 && t<4.9)||brush||(t>=7.82 && t<8.3)||
+      (t>=8.87 && t<9.5)||(t>=9.95 && t<10.03);
+    const press=ramp(t,3.72,3.78)*(1-ramp(t,4.9,4.99));
+    layer('cursor',ramp(t,2.17,2.42)*(1-ramp(t,12,12.09)),move(x,y));
+    layer('pointer',precise?0:1,'scale('+(1-.19*down)+')');
+    layer('cross',precise?1:0,'scale('+(1-.23*down-.1*press)+')');
+    layer('brush',brush?1:0);
+    attr($('click'),{r:6+21*ripple,opacity:.85*(1-ripple)});
+  }
+  function confirm(t) {
+    const sweep=ramp(t,11.99,12.15,glide);
+    layer('flash',.36*ramp(t,11.99,12.03)*(1-ramp(t,12.03,12.15)));
+    layer('sweep',4*sweep*(1-sweep),'translate('+(30+sweep*1440)+' 0) skewX(-18)');
+    const show=ramp(t,12.02,12.15,spring), hide=ramp(t,13,13.16,smooth);
+    layer('veil',.46*ramp(t,12.04,12.15)+.38*hide);
+    const blur=3.6*ramp(t,12.04,12.15);
+    $('window').style.filter=blur?'blur('+blur+'px)':'none';
+    const style=$('toast').style;
+    style.opacity=ramp(t,12.02,12.13)*(1-hide);
+    style.transform='translateY('+(15*(1-show)-10*hide)+'px) scale('+(.9+.1*show-.035*hide)+')';
+    attr($('check'),{'stroke-dashoffset':1-ramp(t,12.05,12.15)});
+  }
+  // Keep tabular figures aligned with the bar label. Slide the remaining
+  // digits into the vacated space only after a leading digit disappears.
+  const digits=[0,1,2,3].map(()=>svg($('digits'),'text',{y:380}));
+  const dot=svg($('digits'),'text',{y:380},'.');
+  function counter(value,drop) {
+    const amount=value.toFixed(1);
+    const figures=amount.replace('.','').padStart(4,' ');
+    const widths=[ramp(value,82,99.95,glide),ramp(value,4,9.95,glide),1,1];
+    const width=widths.reduce((a,b)=>a+100*b,0)+47;
+    let x=640-(width+142+158*drop)/2;
+    digits.forEach((digit,i)=>{
+      if(i===3) { attr(dot,{x:x+23}); x+=47; }
+      attr(digit,{x:x+50});
+      digit.textContent=figures[i].trim();
+      x+=100*widths[i];
+    });
+    attr($('unit'),{x:x+11});
+    layer('reduction',drop,move(x+167,322,.86+.14*drop));
+    $('amount').textContent=amount+' MB';
+  }
+  function finale(t) {
+    const up=ramp(t,13,13.32), exit=ramp(t,15.6,16,glide);
+    layer('finale',up*(1-exit),move(0,18*(1-up)));
+    const off=ramp(t,13.36,13.79,glide);
+    layer('editor',1-off*.44);
+    layer('timeout',1-ramp(t,13.36,13.52));
+    layer('released',ramp(t,13.53,13.79),move(0,6*(1-off)));
+    const fly=ramp(t,13.06,13.36);
+    layer('readout',fly,around(640,320,.94+.06*fly));
+    const value=mix(120.2,2.1,ramp(t,13.28,13.9,glide));
+    counter(value,ramp(t,13.66,13.9,glide));
+    const chart=ramp(t,13.08,13.3);
+    layer('chart',chart,move(0,14*(1-chart)));
+    attr($('oldBar'),{width:575});
+    attr($('newBar'),{width:575*value/120.2});
+    $('amount').textContent=value.toFixed(1)+' MB';
+    const foot=ramp(t,13.34,13.79);
+    layer('foot',foot,move(0,12*(1-foot)));
+  }
+
+  const scene=$('desktop').ownerSVGElement;
+  window.renderAt = function(t) {
+    t=Math.min(window.ANIMATION_DURATION,Math.max(0,Number(t)||0));
+    if(t===window.ANIMATION_DURATION) t=0;
+    // Offline seeks must rasterize the entire SVG. Otherwise Chromium
+    // reuses partial tiles and antialiases their clipped edges differently.
+    if(manual) {
+      scene.style.display='none';
+      void scene.parentElement.offsetHeight;
+      scene.style.display='';
+    }
+    // Keep the frame edge, size label and loupe on exactly the same pixel.
+    let [x,y]=position(t);
+    if(t>=3.71 && t<4.9) { x=Math.round(x); y=Math.round(y); }
+    opening(t);
+    selection(t,x,y);
+    annotations(t,x,y);
+    pointer(t,x,y);
+    confirm(t);
+    finale(t);
+  };
+
+  window.renderAt(0);
+  if(!manual) {
+    let origin;
+    function preview(stamp) {
+      origin ??= stamp;
+      window.renderAt(((stamp-origin)/1000)%window.ANIMATION_DURATION);
+      requestAnimationFrame(preview);
+    }
+    requestAnimationFrame(preview);
+  }
+})();
+</script>
+</html>

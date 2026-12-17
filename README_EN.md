@@ -1,0 +1,124 @@
+<div align="center">
+
+# NanoSnip
+
+**~2.1 MB Idle. Instant Capture. Pixel-Perfect Vector Annotation.**
+
+A 100% offline, ultra-lightweight, open-source native Windows screenshot & annotation tool inspired by Lark/Feishu — powered by a **Go Win32 Tray Host + On-Demand .NET 8 WPF Editor** dual-process architecture.
+
+[简体中文](./README.md) · **English**
+
+[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-0078D6?style=flat-square&logo=windows)](https://github.com/stenpten/NanoSnip/releases)
+[![Idle Memory](https://img.shields.io/badge/Idle%20Memory-~2.1%20MB-3370FF?style=flat-square)](#-memory--performance-benchmarks)
+[![Offline](https://img.shields.io/badge/100%25%20Offline-Zero%20Telemetry-34C724?style=flat-square)](#-privacy--security)
+[![License](https://img.shields.io/badge/License-MIT-F5F5F7?style=flat-square)](./LICENSE)
+
+<br />
+
+![NanoSnip Demo](./assets/nanosnip-demo.gif)
+
+</div>
+
+---
+
+## ✨ Highlights
+
+- **Ultra-Low ~2.1 MB Idle Footprint**
+  - Only a tiny native Go Win32 host stays resident in the system tray (no Electron, no browser engine, no idle CLR).
+  - The WPF annotation editor launches on demand via shared memory & named pipe, stays warm for **20 seconds** for instant back-to-back captures, then exits completely to return all .NET / WPF / WIC / GPU memory to Windows.
+  - Total portable package size is only **~2.7 MB**.
+- **True 1:1 Multi-Monitor & Mixed-DPI Capture**
+  - Explicit `PerMonitorV2` DPI awareness across mixed-scaling setups (100% / 125% / 150% / 200%).
+  - Uses Win32 `CreateDIBSection` + `BitBlt` directly into a named file mapping (`Bgr32`), eliminating full-frame managed LOH copies.
+- **Smart Window Snapping & Zero-Allocation Pixel Magnifier**
+  - Detects visible top-level windows and child panes via `DWMWA_EXTENDED_FRAME_BOUNDS` (shadow-free borders).
+  - Smooth drag-to-select, 8-handle resizing, `1px` / `10px` arrow-key nudging, and a high-refresh reusable `WriteableBitmap` magnifier with one-key `HEX / RGB` color copy.
+- **Complete Vector Annotation Suite**
+  - **9 Tools**: Rectangle, Ellipse (`Shift` for square/circle), tapered solid Arrow, smooth Pen, translucent Highlighter, **12×12 gap-free Mosaic** (brush & box), **async Blur** (brush & box), **auto-incrementing Number Badges ① ② ③** (click for badge, drag for pointer callout), and **inline Text** (IME-ready, double-click to re-edit).
+  - **True Vector Editing**: Select and move any annotation after drawing, delete with `Delete`, full **Command-pattern Undo/Redo (`Ctrl+Z` / `Ctrl+Y`)**, and layered `DrawingVisual` rendering.
+- **100% Offline & Private**
+  - Zero network calls, zero telemetry, no account required. Screenshots copy directly to the clipboard and only touch disk when you explicitly save.
+
+---
+
+## 📊 Memory & Performance Benchmarks
+
+Measured on Windows 11 x64, 2560 × 1600 (150% DPI), Release x64 build:
+
+| Metric | Before (Single-Process WPF) | NanoSnip Dual-Process | Reduction |
+|---|---:|---:|---:|
+| **Idle Memory (Task Manager Private WS)** | 120.2 MB | **2.1 MB** | **↓ 98.3%** |
+| **Total Working Set (incl. shared DLLs)** | 229.7 MB | **13.6 MB** | ↓ 94.1% |
+| **Committed Memory (Private Bytes)** | 207.3 MB | **13.5 MB** | ↓ 93.5% |
+| **12×12 Mosaic Surface (2560×1600)** | 15.63 MB | **0.11 MB** | **↓ 99.3%** |
+| **Total Distribution Size** | — | **~2.7 MB** | — |
+
+---
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    A["NanoSnip.exe<br/>Go Native Win32 Tray Host<br/>~2.1 MB Idle"] -->|"1. Ctrl+Shift+A<br/>CreateDIBSection + BitBlt"| B["Named Shared Memory<br/>Bgr32 Physical Pixels"]
+    A -->|"2. Named Pipe Wakeup"| C["NanoSnip.Editor.exe<br/>.NET 8 Pure WPF Editor<br/>Layered DrawingVisual"]
+    B -->|"3. Freeze BitmapSource<br/>& Release Mapping Immediately"| C
+    C -->|"4. Copy / Save<br/>Auto-Exit After 20s Idle"| A
+```
+
+- **Host (`host/`)**: Pure Go 1.25 calling Win32 APIs directly (`Shell_NotifyIconW`, `RegisterHotKey`, `CreateDIBSection`, `CreateFileMapping`, `CreatePopupMenu`) with zero external GUI dependencies.
+- **Editor (root C# project)**: Pure .NET 8 WPF (zero WinForms / `System.Drawing` / GDI+ dependencies), launched on demand and automatically reclaimed after 20 seconds of inactivity.
+
+---
+
+## 🚀 Getting Started
+
+### Option 1: Download Prebuilt Binary (Recommended)
+
+1. Download `NanoSnip-vX.Y.Z-win-x64.zip` from [**GitHub Releases**](https://github.com/stenpten/NanoSnip/releases).
+2. Extract both `NanoSnip.exe` and `NanoSnip.Editor.exe` into the same folder.
+3. Run **`NanoSnip.exe`** — it starts quietly in the system tray.
+   > Note: The on-demand editor requires [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0).
+
+### Option 2: Build from Source
+
+Prerequisites: Windows 10/11 (x64), [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0), [Go 1.22+](https://go.dev/dl/).
+
+```powershell
+git clone https://github.com/stenpten/NanoSnip.git
+cd NanoSnip
+
+# Build NanoSnip.exe and NanoSnip.Editor.exe into .\dist
+.\build.ps1
+
+# Build and run all unit & dual-process integration tests
+.\build.ps1 -Integration
+```
+
+---
+
+## ⌨️ Keyboard Shortcuts
+
+| Category | Shortcut / Action | Description |
+|---|---|---|
+| **Capture** | `Ctrl + Shift + A` / Tray Click | Global capture hotkey (customizable in tray Preferences with conflict detection) |
+| **Selection** | Click / Drag | Click to snap detected window; drag to freely select; Arrow keys nudge `1px` (`Shift` = `10px`) |
+| | `C` / `Shift` | While magnifier is active: `C` copies pixel color, `Shift` toggles `HEX` / `RGB` |
+| **Annotations** | `1`–`9` or `R/O/A/P/H/M/B/N/T` | Rectangle, Ellipse, Arrow, Pen, Highlighter, Mosaic, Blur, Number ①, Text |
+| | `Shift` / Drag | Hold `Shift` for square/circle; drag with Number tool for a pointer callout tail |
+| **Edit & Export** | `Ctrl + Z` / `Ctrl + Y` | Command-based Undo / Redo (`Ctrl + Shift + Z` also supported) |
+| | `Enter` / Double-Click | Copy 1:1 native-resolution image to clipboard (Bitmap + lossless PNG stream) |
+| | `Ctrl + S` / `Esc` | Save as PNG / JPG (remembers last folder) / Cancel capture |
+
+---
+
+## 🔒 Privacy & Security
+
+- **100% Offline**: No analytics, no auto-update phone-home, no cloud uploads.
+- **No Hidden History**: Completing a capture copies only to the clipboard; files are only written when you explicitly save.
+- **Transparent Config**: Settings are stored locally in `%LOCALAPPDATA%\NanoSnip\settings.json`.
+
+---
+
+## 📄 License
+
+Released under the [MIT License](./LICENSE). Stars, issues, and PRs are warmly welcome!
