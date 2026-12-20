@@ -1,15 +1,19 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"syscall"
 	"unsafe"
 )
 
 const (
-	trayMessage   = 0x8001
-	operationDone = 0x8002
-	startCapture  = 0x8003
+	trayMessage     = 0x8001
+	operationDone   = 0x8002
+	startCapture    = 0x8003
+	settingsMessage = 0x8004
 )
 
 var (
@@ -173,44 +177,95 @@ func (t *tray) menu() {
 	}
 }
 
-func (t *tray) apply(next settings) error {
-	// Register a new ID first so a conflict never destroys the old binding.
-	if t.hotkey == 0 || t.config.HotkeyModifiers != next.HotkeyModifiers || t.config.HotkeyKey != next.HotkeyKey {
-		id := 1 + t.hotkey%2
-		ok, _, _ := registerHotkey.Call(t.window, id, uintptr(next.HotkeyModifiers)|0x4000, keys[next.HotkeyKey].vk)
-		if ok == 0 {
-			return fmt.Errorf("快捷键 %s 已被占用，请在偏好设置中更换，或单击托盘图标截图。", next.label())
-		}
-		if t.hotkey != 0 {
-			unregisterHotkey.Call(t.window, t.hotkey)
-		}
-		t.hotkey = id
+var errConflict = errors.New("快捷键已被占用")
+
+// Keep the current ID registered throughout both probing and persistence.
+func (t *tray) reserve(next settings) (uintptr, error) {
+	if !next.validHotkey() {
+		return 0, fmt.Errorf("无效的快捷键组合")
 	}
-	t.config = next
+	if t.hotkey != 0 && next.HotkeyModifiers == t.config.HotkeyModifiers && next.HotkeyKey == t.config.HotkeyKey {
+		return t.hotkey, nil
+	}
+	id := 1 + t.hotkey%2
+	ok, _, err := registerHotkey.Call(t.window, id, uintptr(next.HotkeyModifiers)|0x4000, keys[next.HotkeyKey].vk)
+	if ok == 0 {
+		if err == syscall.Errno(1409) { // ERROR_HOTKEY_ALREADY_REGISTERED
+			return 0, fmt.Errorf("%w：%s，请在偏好设置中更换。", errConflict, next.label())
+		}
+		return 0, fmt.Errorf("无法注册快捷键 %s：%v", next.label(), err)
+	}
+	return id, nil
+}
+
+func (t *tray) activate(next settings, id uintptr) {
+	if t.hotkey != 0 && t.hotkey != id {
+		unregisterHotkey.Call(t.window, t.hotkey)
+	}
+	t.hotkey, t.config = id, next
+}
+
+func (t *tray) apply(next settings) error {
+	id, err := t.reserve(next)
+	if err == nil {
+		t.activate(next, id)
+	}
+	return err
+}
+
+func (t *tray) persist(next settings) error {
+	changed := next.AutoStart != t.config.AutoStart
+	if changed {
+		if err := setAuto(next.AutoStart); err != nil {
+			return fmt.Errorf("无法更新开机自启：%v", err)
+		}
+	}
+	if err := saveSettings(next); err != nil {
+		if changed {
+			if restoreErr := setAuto(t.config.AutoStart); restoreErr != nil {
+				t.config.AutoStart = autoEnabled()
+				return fmt.Errorf("保存失败，无法恢复开机自启：%v", restoreErr)
+			}
+		}
+		return fmt.Errorf("无法保存设置，请检查配置目录权限。")
+	}
 	return nil
 }
 
-func (t *tray) reload() {
-	next, err := loadSettings()
+func (t *tray) handleSettings(command string) string {
+	fields := strings.Fields(command)
+	check := len(fields) == 3 && fields[0] == "CheckHotkey"
+	if !check && (len(fields) != 5 || fields[0] != "ApplySettings" ||
+		(fields[3] != "0" && fields[3] != "1") || (fields[4] != "png" && fields[4] != "jpg")) {
+		return "Error 无效的设置请求。"
+	}
+	mods, errMods := strconv.Atoi(fields[1])
+	key, errKey := strconv.Atoi(fields[2])
+	if errMods != nil || errKey != nil {
+		return "Error 无效的快捷键。"
+	}
+	next := settings{HotkeyModifiers: mods, HotkeyKey: key}
+	id, err := t.reserve(next)
+	if errors.Is(err, errConflict) {
+		return "Conflict"
+	}
 	if err != nil {
-		t.balloon(err.Error(), true)
-		return
+		return "Error " + err.Error()
 	}
-	previous := t.config
-	if err = t.apply(next); err != nil {
-		if saveErr := saveSettings(previous); saveErr != nil {
-			err = fmt.Errorf("%v %v", err, saveErr)
+	// A probe or failed write must release only the new reservation.
+	defer func() {
+		if id != t.hotkey {
+			unregisterHotkey.Call(t.window, id)
 		}
-		t.balloon(err.Error(), true)
-		return
-	}
-	if next.AutoStart || previous.AutoStart {
-		if err = setAuto(next.AutoStart); err != nil {
-			t.config.AutoStart = autoEnabled()
-			_ = saveSettings(t.config)
-			t.balloon("无法更新开机自启："+err.Error(), true)
-			return
+	}()
+	if !check {
+		next.AutoStart = fields[3] == "1"
+		next.DefaultSaveFormat = fields[4]
+		if err = t.persist(next); err != nil {
+			return "Error " + err.Error()
 		}
+		t.activate(next, id)
+		t.balloon("设置已保存，按 "+next.label()+" 截图。", false)
 	}
-	t.balloon("设置已保存，按 "+next.label()+" 截图。", false)
+	return "OK"
 }

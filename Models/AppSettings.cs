@@ -4,21 +4,23 @@ namespace NanoSnip.Models;
 
 public sealed class AppSettings
 {
-    public ModifierKeys HotkeyModifiers { get; set; } = ModifierKeys.Control | ModifierKeys.Shift;
-    public Key HotkeyKey { get; set; } = Key.A;
+    public ModifierKeys HotkeyModifiers { get; set; } = Hotkey.Default.Modifiers;
+    public Key HotkeyKey { get; set; } = Hotkey.Default.MainKey;
     public bool AutoStart { get; set; } = false;
     public string LastSaveDirectory { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
     public string DefaultSaveFormat { get; set; } = "png";
     public string ColorFormat { get; set; } = "HEX"; // HEX or RGB
 
-    public string FormatHotkey()
+    public string FormatHotkey() => FormatHotkey(HotkeyModifiers, FormatKeyName(HotkeyKey));
+
+    internal static string FormatHotkey(ModifierKeys modifiers, string mainKey)
     {
         var parts = new List<string>();
-        if (HotkeyModifiers.HasFlag(ModifierKeys.Control)) parts.Add("Ctrl");
-        if (HotkeyModifiers.HasFlag(ModifierKeys.Shift)) parts.Add("Shift");
-        if (HotkeyModifiers.HasFlag(ModifierKeys.Alt)) parts.Add("Alt");
-        if (HotkeyModifiers.HasFlag(ModifierKeys.Windows)) parts.Add("Win");
-        parts.Add(FormatKeyName(HotkeyKey));
+        if (modifiers.HasFlag(ModifierKeys.Control)) parts.Add("Ctrl");
+        if (modifiers.HasFlag(ModifierKeys.Shift)) parts.Add("Shift");
+        if (modifiers.HasFlag(ModifierKeys.Alt)) parts.Add("Alt");
+        if (modifiers.HasFlag(ModifierKeys.Windows)) parts.Add("Win");
+        parts.Add(mainKey);
         return string.Join(" + ", parts);
     }
 

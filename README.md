@@ -2,14 +2,15 @@
 
 # NanoSnip
 
-**仅 2.1 MB 常驻，快到无感。**
+**原生截屏与矢量标注 · Windows 版实测仅 2.1 MB 常驻**
 
-一款专为 Windows 打造的纯离线、极致轻量、开源原生截屏与矢量标注工具。  
-灵感源自飞书（Lark/Feishu）截图体验，采用 **Go Win32 极轻托盘 + 按需 .NET 8 WPF 编辑器** 双进程架构。
+一款面向 Windows 和 macOS 的离线开源截屏工具，灵感源自飞书截图体验。
+Windows 版采用 **Go Win32 托盘 + 按需 .NET 8 WPF 编辑器**，[macOS 版](./macos/README.md)使用 **Swift + AppKit**。
 
 **简体中文** · [English](./README_EN.md)
 
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-0078D6?style=flat-square&logo=windows)](https://github.com/stenpten/NanoSnip/releases)
+[![macOS](https://img.shields.io/badge/macOS-13%2B-24292F?style=flat-square&logo=apple)](./macos/README.md)
 [![Idle Memory](https://img.shields.io/badge/Idle%20Memory-~2.1%20MB-3370FF?style=flat-square)](#-性能与内存实测)
 [![Offline](https://img.shields.io/badge/100%25%20Offline-Zero%20Telemetry-34C724?style=flat-square)](#-隐私与安全)
 [![License](https://img.shields.io/badge/License-MIT-F5F5F7?style=flat-square)](./LICENSE)
@@ -22,7 +23,21 @@
 
 ---
 
-## ✨ 核心特性
+## NanoSnip for macOS
+
+macOS 13+ 原生菜单栏客户端，使用 Carbon 注册全局快捷键，按显示器捕获 Retina 图像。支持窗口吸附、像素取色、九种标注工具和 PNG / TIFF 双格式剪贴板。默认按 `⌘⇧A` 或左键点击菜单栏剪刀图标截屏，右键打开偏好设置。首次截屏请按提示授权屏幕录制。
+
+在配有 Xcode 15+ 的 Mac 上构建通用版，省略 `universal` 可仅编译本机架构。
+
+```bash
+cd macos
+swift test && bash build-app.sh universal
+open dist/NanoSnip.app
+```
+
+详见 [macOS 构建、操作与性能验证](./macos/README.md)。以下功能说明、架构、快捷键及内存实测均针对 Windows 版。
+
+## ✨ Windows 核心特性
 
 - **极致轻量，仅 ~2.1 MB 后台常驻**
   - 常驻系统托盘的仅为一个纯原生 Go Win32 宿主进程（无 Electron、无浏览器内核、无常驻 CLR）。
@@ -98,6 +113,10 @@ cd NanoSnip
 ---
 
 ## ⌨️ 快捷键速查
+
+右键托盘图标打开「偏好设置」，点击录制框后按下组合键，按 `Esc` 可取消录制。也可以勾选 `Ctrl`、`Shift`、`Alt`、`Win` 并选择主键，或直接点击预设。单键支持 `F1`–`F12` 和 `PrintScreen`，搭配修饰键时可选到 `F24`。
+
+设置窗口打开期间会暂停快捷键截图。选择和保存时都会检查冲突，系统保留或其他软件占用的组合可能无法注册。保存失败时窗口保持打开，原快捷键保留。
 
 | 场景 | 快捷键 / 操作 | 说明 |
 |---|---|---|

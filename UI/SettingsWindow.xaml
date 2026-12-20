@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="NanoSnip 偏好设置"
-        Width="440"
+        Width="480"
         SizeToContent="Height"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
@@ -25,6 +25,9 @@
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.5" />
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#245BDB" />
                             </Trigger>
@@ -62,9 +65,60 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="ModifierChip" TargetType="ToggleButton">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="MinWidth" Value="57" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="#4E5969" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Chip" CornerRadius="15" Background="#F7F8FA"
+                                BorderThickness="1" BorderBrush="#DEE0E3">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="#EAF0FF" />
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="#85A9FF" />
+                                <Setter Property="Foreground" Value="#245BDB" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="#3370FF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PresetChip" TargetType="Button" BasedOn="{StaticResource GhostBtn}">
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="#245BDB" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chip" Background="White" BorderThickness="1" BorderBrush="#D6E1FF"
+                                CornerRadius="13" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chip" Property="Background" Value="#EAF0FF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
-    <StackPanel Margin="20">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel x:Name="Form" Margin="20" Focusable="True" FocusVisualStyle="{x:Null}">
         <!-- Header -->
         <StackPanel Orientation="Horizontal" Margin="0,0,0,16" VerticalAlignment="Center">
             <Border Width="28" Height="28" CornerRadius="7" Background="#3370FF" Margin="0,0,10,0">
@@ -83,31 +137,57 @@
             <StackPanel>
                 <!-- Hotkey -->
                 <TextBlock Text="全局截图快捷键" FontWeight="SemiBold" Foreground="#1F2329" FontSize="13" />
-                <TextBlock Text="点击下方输入框后，直接按下想要设置的组合键（如 Ctrl+Shift+A、Alt+A 或 F1）"
-                           Foreground="#86909C" FontSize="11.5" Margin="0,3,0,8" TextWrapping="Wrap" />
+                <TextBlock Text="点击录制框后按下组合键。若被系统拦截，可在下方手动组合。"
+                           Foreground="#646A73" FontSize="12" Margin="0,4,0,10" TextWrapping="Wrap" />
 
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="HotkeyBox"
-                             Height="36"
-                             VerticalContentAlignment="Center"
-                             Padding="10,0"
-                             FontFamily="Consolas, Segoe UI"
-                             FontSize="13.5"
-                             FontWeight="SemiBold"
-                             Foreground="#3370FF"
-                             Background="#F7F8FA"
-                             BorderBrush="#D0D3D6"
-                             IsReadOnly="True"
-                             Cursor="Hand"
-                             PreviewKeyDown="HotkeyBox_PreviewKeyDown" />
-                    <Button Grid.Column="1" Content="恢复默认" Style="{StaticResource GhostBtn}" Height="36" Margin="8,0,0,0" Click="ResetHotkey_Click" />
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="恢复默认" Style="{StaticResource GhostBtn}"
+                            Height="38" Margin="8,0,0,0" Click="ResetHotkey_Click" />
+                    <Border CornerRadius="6" BorderThickness="2" Background="#F7F8FA">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="#DEE0E3" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=HotkeyBox}" Value="True">
+                                        <Setter Property="BorderBrush" Value="#3370FF" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBox x:Name="HotkeyBox" Height="34" VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="录制截图快捷键"
+                                 Padding="8,0" FontSize="13" FontWeight="SemiBold"
+                                 Foreground="#245BDB" Background="Transparent" BorderThickness="0"
+                                 IsReadOnly="True" Cursor="Hand" ContextMenu="{x:Null}"
+                                 InputMethod.IsInputMethodEnabled="False"
+                                 GotKeyboardFocus="HotkeyBox_GotKeyboardFocus"
+                                 LostKeyboardFocus="HotkeyBox_LostKeyboardFocus"
+                                 PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                                 PreviewKeyUp="HotkeyBox_PreviewKeyUp" />
+                    </Border>
+                </DockPanel>
+                <Grid Margin="0,5,0,10" MinHeight="18">
+                    <TextBlock x:Name="HotkeyStatusText" FontSize="12" TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="RecordingHint" Visibility="Collapsed" FontSize="12"
+                               Foreground="#245BDB" Text="按 Esc 取消录制。单键可选 F1–F12 或 PrintScreen。" />
                 </Grid>
 
-                <TextBlock x:Name="HotkeyStatusText" FontSize="11.5" Margin="0,6,0,0" Visibility="Collapsed" TextWrapping="Wrap" />
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                        <ToggleButton x:Name="CtrlChip" Content="Ctrl" Style="{StaticResource ModifierChip}" />
+                        <ToggleButton x:Name="ShiftChip" Content="Shift" Style="{StaticResource ModifierChip}" />
+                        <ToggleButton x:Name="AltChip" Content="Alt" Style="{StaticResource ModifierChip}" />
+                        <ToggleButton x:Name="WinChip" Content="Win" Style="{StaticResource ModifierChip}" />
+                        <TextBlock Text="+" Foreground="#646A73" VerticalAlignment="Center" Margin="3,0,9,0" />
+                    </StackPanel>
+                    <ComboBox x:Name="MainKeyCombo" Height="30" MaxDropDownHeight="270"
+                              AutomationProperties.Name="快捷键主键" VerticalContentAlignment="Center"
+                              DisplayMemberPath="Value" SelectedValuePath="Key" />
+                </DockPanel>
+                <WrapPanel x:Name="Presets" Margin="0,10,0,0">
+                    <TextBlock Text="常用" Foreground="#646A73" VerticalAlignment="Center" Margin="0,0,10,0" />
+                </WrapPanel>
 
                 <Separator Background="#EFF0F1" Margin="0,14" />
 
@@ -153,7 +233,8 @@
         <!-- Footer buttons -->
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="取消" Style="{StaticResource GhostBtn}" Margin="0,0,8,0" Click="Cancel_Click" />
-            <Button Content="保存设置" Style="{StaticResource PrimaryBtn}" Click="Save_Click" />
+            <Button x:Name="SaveButton" Content="保存设置" Style="{StaticResource PrimaryBtn}" Click="Save_Click" />
         </StackPanel>
     </StackPanel>
+    </ScrollViewer>
 </Window>

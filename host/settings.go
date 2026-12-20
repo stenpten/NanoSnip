@@ -192,9 +192,24 @@ var keys = [...]struct {
 }
 
 type settings struct {
-	HotkeyModifiers int
-	HotkeyKey       int
-	AutoStart       bool
+	HotkeyModifiers   int
+	HotkeyKey         int
+	AutoStart         bool
+	DefaultSaveFormat string
+}
+
+// Match the Editor's WPF key rules, including keys represented by a nonzero
+// virtual key that must never be registered as the main key (VK_PROCESSKEY).
+func (s settings) validHotkey() bool {
+	if s.HotkeyModifiers & ^15 != 0 || s.HotkeyKey <= 0 || s.HotkeyKey >= len(keys) {
+		return false
+	}
+	vk := keys[s.HotkeyKey].vk
+	switch vk {
+	case 0, 0x1b, 0x5b, 0x5c, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xe5:
+		return false
+	}
+	return s.HotkeyModifiers != 0 || vk == 0x2c || vk >= 0x70 && vk <= 0x7b
 }
 
 func (s settings) label() string {
@@ -225,7 +240,7 @@ func loadSettings() (settings, error) {
 	if err = json.Unmarshal(data, &s); err != nil {
 		return defaults, err
 	}
-	if s.HotkeyModifiers & ^15 != 0 || s.HotkeyKey <= 0 || s.HotkeyKey >= len(keys) || keys[s.HotkeyKey].vk == 0 {
+	if !s.validHotkey() {
 		return defaults, fmt.Errorf("无效的快捷键配置")
 	}
 	return s, nil
@@ -248,6 +263,9 @@ func saveSettings(s settings) error {
 	fields["HotkeyKey"], _ = json.Marshal(s.HotkeyKey)
 	fields["HotkeyModifiers"], _ = json.Marshal(s.HotkeyModifiers)
 	fields["AutoStart"], _ = json.Marshal(s.AutoStart)
+	if s.DefaultSaveFormat != "" {
+		fields["DefaultSaveFormat"], _ = json.Marshal(s.DefaultSaveFormat)
+	}
 	data, err = json.MarshalIndent(fields, "", "  ")
 	if err != nil {
 		return err

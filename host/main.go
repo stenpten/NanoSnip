@@ -36,12 +36,29 @@ type result struct {
 	reply string
 	err   error
 }
+type settingsCall struct {
+	command string
+	reply   chan string
+}
 type tray struct {
 	window, icon, hotkey uintptr
 	config               settings
 	busy                 bool
 	editor               editor
 	results              chan result
+	settingsCalls        chan settingsCall
+}
+
+// RegisterHotKey must run on the thread that owns the tray window.
+// The pipe worker waits for one reply at a time, leaving the message loop free.
+func (t *tray) dispatchSettings(command string) string {
+	call := settingsCall{command, make(chan string, 1)}
+	t.settingsCalls <- call
+	if ok, _, _ := post.Call(t.window, settingsMessage, 0, 0); ok == 0 {
+		<-t.settingsCalls
+		return "Error 无法通知托盘进程，请重试。"
+	}
+	return <-call.reply
 }
 
 func (t *tray) request(preferences bool) {
@@ -59,8 +76,8 @@ func (t *tray) request(preferences bool) {
 
 func windowProc(hwnd, msg, w, l uintptr) uintptr {
 	switch msg {
-	case 0x312:
-		if w == app.hotkey {
+	case 0x312: // WM_HOTKEY: swallow the current binding while preferences are open.
+		if !app.busy && app.hotkey != 0 && w == app.hotkey {
 			app.request(false)
 		}
 	case startCapture:
@@ -72,6 +89,12 @@ func windowProc(hwnd, msg, w, l uintptr) uintptr {
 		case 0x205:
 			app.menu()
 		}
+	case settingsMessage:
+		select {
+		case call := <-app.settingsCalls:
+			call.reply <- app.handleSettings(call.command)
+		default:
+		}
 	case operationDone:
 		select {
 		case res := <-app.results:
@@ -79,8 +102,6 @@ func windowProc(hwnd, msg, w, l uintptr) uintptr {
 			switch {
 			case res.err != nil:
 				app.balloon("操作失败："+res.err.Error(), true)
-			case res.reply == "Reload":
-				app.reload()
 			case strings.HasPrefix(res.reply, "Done "):
 				app.balloon(strings.TrimPrefix(res.reply, "Done "), false)
 			}
@@ -121,6 +142,8 @@ func main() {
 		return
 	}
 	app.editor.exe = filepath.Join(filepath.Dir(exe), "NanoSnip.Editor.exe")
+	app.editor.onSettings = app.dispatchSettings
+	app.settingsCalls = make(chan settingsCall, 1)
 	app.results = make(chan result, 1)
 	instance, _, _ := kernel.NewProc("GetModuleHandleW").Call(0)
 	taskbarCreated, _, _ = user.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(wide("TaskbarCreated"))))

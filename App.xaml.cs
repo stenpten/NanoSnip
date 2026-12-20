@@ -67,8 +67,16 @@ public partial class App : Application
                     await writer.WriteLineAsync("Ready");
                     var settings = SettingsService.Load();
                     settings.AutoStart = enabled == "1";
-                    var window = new SettingsWindow(settings);
-                    await writer.WriteLineAsync(window.ShowDialog() == true ? "Reload" : "Done");
+                    async Task<string> RequestAsync(string command)
+                    {
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                        await writer.WriteLineAsync(command.AsMemory(), timeout.Token);
+                        return await reader.ReadLineAsync(timeout.Token) ?? throw new EndOfStreamException();
+                    }
+                    var window = new SettingsWindow(settings, RequestAsync);
+                    window.ShowDialog();
+                    await window.PendingCheck;
+                    await writer.WriteLineAsync("Done");
                     break;
                 default:
                     throw new InvalidDataException("无效的请求");

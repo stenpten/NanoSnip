@@ -8,7 +8,7 @@ using NanoSnip.Services;
 using NanoSnip.UI;
 using System.Collections.ObjectModel;
 
-internal static class Program
+internal static partial class Program
 {
     private static int passed;
 
@@ -22,6 +22,9 @@ internal static class Program
         {
             try
             {
+                HotkeyRules();
+                await HotkeyControls();
+                HotkeySave();
                 Geometry();
                 History();
                 Mapping();

@@ -1,0 +1,27 @@
+name: NanoSnip macOS
+on:
+  push:
+    paths: ['macos/**', '.github/workflows/macos.yml']
+  pull_request:
+    paths: ['macos/**', '.github/workflows/macos.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test -Xswiftc -strict-concurrency=complete
+      - run: bash build-app.sh universal
+      - run: unzip -t dist/NanoSnip-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NanoSnip-macos
+          path: macos/dist/NanoSnip-macos.zip
+          if-no-files-found: error

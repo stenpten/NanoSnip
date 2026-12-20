@@ -13,9 +13,10 @@ import (
 )
 
 type editor struct {
-	exe, pipe string
-	pid       int
-	exited    chan struct{}
+	exe, pipe  string
+	pid        int
+	exited     chan struct{}
+	onSettings func(string) string
 }
 
 func (e *editor) running() bool {
@@ -146,13 +147,23 @@ func (e *editor) exchange(f *frame) (string, error) {
 		return "timeout", fmt.Errorf("编辑器接收超时")
 	}
 	// No time limit while the user is editing. Never replay an acknowledged action.
-	line, err := in.ReadString('\n')
-	if err != nil {
-		return "accepted", err
+	for {
+		line, err := in.ReadString('\n')
+		if err != nil {
+			return "accepted", err
+		}
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "Error ") {
+			return line, fmt.Errorf("%s", strings.TrimPrefix(line, "Error "))
+		}
+		if !strings.HasPrefix(f.command, "Settings ") || line == "Done" {
+			return line, nil
+		}
+		if e.onSettings == nil || !(strings.HasPrefix(line, "CheckHotkey ") || strings.HasPrefix(line, "ApplySettings ")) {
+			return "accepted", fmt.Errorf("无法处理设置请求，请确认托盘和编辑器版本一致")
+		}
+		if _, err = fmt.Fprintln(pipe, e.onSettings(line)); err != nil {
+			return "accepted", err
+		}
 	}
-	line = strings.TrimSpace(line)
-	if strings.HasPrefix(line, "Error ") {
-		return line, fmt.Errorf("%s", strings.TrimPrefix(line, "Error "))
-	}
-	return line, nil
 }

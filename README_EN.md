@@ -2,13 +2,14 @@
 
 # NanoSnip
 
-**~2.1 MB Idle. Instant Capture. Pixel-Perfect Vector Annotation.**
+**Native screenshots and vector annotations. Measured Windows idle footprint of ~2.1 MB.**
 
-A 100% offline, ultra-lightweight, open-source native Windows screenshot & annotation tool inspired by Lark/Feishu — powered by a **Go Win32 Tray Host + On-Demand .NET 8 WPF Editor** dual-process architecture.
+An offline, open-source screenshot tool for Windows and macOS inspired by Lark/Feishu. Windows uses a **Go Win32 tray host and an on-demand .NET 8 WPF editor**. [NanoSnip for macOS](./macos/README.md) uses **Swift and AppKit**.
 
 [简体中文](./README.md) · **English**
 
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-0078D6?style=flat-square&logo=windows)](https://github.com/stenpten/NanoSnip/releases)
+[![macOS](https://img.shields.io/badge/macOS-13%2B-24292F?style=flat-square&logo=apple)](./macos/README.md)
 [![Idle Memory](https://img.shields.io/badge/Idle%20Memory-~2.1%20MB-3370FF?style=flat-square)](#-memory--performance-benchmarks)
 [![Offline](https://img.shields.io/badge/100%25%20Offline-Zero%20Telemetry-34C724?style=flat-square)](#-privacy--security)
 [![License](https://img.shields.io/badge/License-MIT-F5F5F7?style=flat-square)](./LICENSE)
@@ -21,7 +22,21 @@ A 100% offline, ultra-lightweight, open-source native Windows screenshot & annot
 
 ---
 
-## ✨ Highlights
+## NanoSnip for macOS
+
+The native menu bar app for macOS 13+ captures each Retina display separately. It includes window snapping, a pixel picker, nine annotation tools, and PNG and TIFF clipboard output. Press `⌘⇧A` or click the scissors icon to capture. Right-click the icon for preferences. Grant Screen Recording access when prompted.
+
+On a Mac with Xcode 15 or later, build a universal app with the following commands. Omit `universal` to build for the current architecture.
+
+```bash
+cd macos
+swift test && bash build-app.sh universal
+open dist/NanoSnip.app
+```
+
+See the [macOS build and verification guide](./macos/README.md). The sections below cover the Windows client, including its architecture, shortcuts, and memory measurements.
+
+## ✨ Windows Highlights
 
 - **Ultra-Low ~2.1 MB Idle Footprint**
   - Only a tiny native Go Win32 host stays resident in the system tray (no Electron, no browser engine, no idle CLR).
@@ -97,6 +112,10 @@ cd NanoSnip
 ---
 
 ## ⌨️ Keyboard Shortcuts
+
+Open **Preferences** from the tray menu. Click the recording field and press a shortcut, or press `Esc` to cancel recording. You can also pick a preset or combine `Ctrl`, `Shift`, `Alt` and `Win` with a main key. Use `F1`–`F12` or `PrintScreen` alone, or choose up to `F24` with modifiers.
+
+Hotkey capture pauses while Preferences is open. NanoSnip checks availability on selection and again on save. If Windows or another app reserves the shortcut, the dialog stays open and the previous binding is preserved.
 
 | Category | Shortcut / Action | Description |
 |---|---|---|

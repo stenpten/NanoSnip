@@ -1,111 +1,233 @@
+using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using NanoSnip.Models;
-using WpfColor = System.Windows.Media.Color;
-using WpfKey = System.Windows.Input.Key;
 
 namespace NanoSnip.UI;
 
 public partial class SettingsWindow : Window
 {
-    private readonly AppSettings _settings;
+    private readonly Func<string, Task<string>> _request;
+    private readonly (ToggleButton Chip, ModifierKeys Flag)[] _modifiers;
+    private Hotkey _selection;
+    private bool _syncing, _saving, _disconnected;
+    private int _revision;
 
-    private ModifierKeys _pendingModifiers;
-    private WpfKey _pendingKey;
+    // One outstanding request per pipe. Drain the last probe before sending Done on cancel.
+    internal Task PendingCheck { get; private set; } = Task.CompletedTask;
 
-    public SettingsWindow(AppSettings settings)
+    public SettingsWindow(AppSettings settings, Func<string, Task<string>> request)
     {
         InitializeComponent();
+        MaxHeight = SystemParameters.WorkArea.Height;
+        _request = request;
+        _modifiers = [(CtrlChip, ModifierKeys.Control), (ShiftChip, ModifierKeys.Shift),
+                      (AltChip, ModifierKeys.Alt), (WinChip, ModifierKeys.Windows)];
+        MainKeyCombo.ItemsSource = Hotkey.MainKeys.ToDictionary(key => key, AppSettings.FormatKeyName);
+        MainKeyCombo.SelectionChanged += ManualChanged;
+        foreach (var (chip, _) in _modifiers)
+        {
+            chip.Checked += ManualChanged;
+            chip.Unchecked += ManualChanged;
+        }
 
-        _settings = settings;
+        AddPreset(Hotkey.Default);
+        AddPreset(new(ModifierKeys.Alt, Key.A));
+        AddPreset(new(ModifierKeys.Control | ModifierKeys.Alt, Key.A));
+        AddPreset(new(ModifierKeys.None, Key.F1));
 
-        _pendingModifiers = settings.HotkeyModifiers;
-        _pendingKey = settings.HotkeyKey;
-
-        UpdateHotkeyBox();
         AutoStartCheck.IsChecked = settings.AutoStart;
         FormatCombo.SelectedIndex = string.Equals(settings.DefaultSaveFormat, "jpg", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-
+        var current = new Hotkey(settings.HotkeyModifiers, settings.HotkeyKey);
+        SelectHotkey(current.IsValid ? current : Hotkey.Default);
     }
 
-    private void UpdateHotkeyBox()
+    private void AddPreset(Hotkey hotkey)
     {
-        var temp = new AppSettings { HotkeyModifiers = _pendingModifiers, HotkeyKey = _pendingKey };
-        HotkeyBox.Text = temp.FormatHotkey();
+        var button = new Button { Content = hotkey.Label.Replace(" ", ""), Style = (Style)FindResource("PresetChip") };
+        button.Click += (_, _) => SelectHotkey(hotkey);
+        Presets.Children.Add(button);
     }
 
-    private void HotkeyBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    private void ManualChanged(object sender, RoutedEventArgs e)
     {
+        if (_syncing || MainKeyCombo.SelectedValue is not Key key) return;
+        var modifiers = ModifierKeys.None;
+        foreach (var (chip, flag) in _modifiers)
+            if (chip.IsChecked == true) modifiers |= flag;
+        SelectHotkey(new(modifiers, key));
+    }
+
+    private void SyncModifiers(ModifierKeys modifiers)
+    {
+        _syncing = true;
+        foreach (var (chip, flag) in _modifiers)
+            chip.IsChecked = modifiers.HasFlag(flag);
+        _syncing = false;
+    }
+
+    private void SelectHotkey(Hotkey choice)
+    {
+        _selection = choice;
+        _revision++;
+        HotkeyBox.Text = choice.Label;
+        SyncModifiers(choice.Modifiers);
+        _syncing = true;
+        MainKeyCombo.SelectedValue = choice.MainKey;
+        _syncing = false;
+        SaveButton.IsEnabled = choice.IsValid && !_disconnected;
+        if (!choice.IsValid)
+        {
+            ShowStatus("请添加修饰键。单键仅支持 F1–F12 和 PrintScreen。", true);
+            return;
+        }
+        ShowStatus("正在检查快捷键…", false);
+        PendingCheck = CheckAsync(PendingCheck, _revision);
+    }
+
+    private static ModifierKeys HeldModifiers()
+    {
+        var mods = Keyboard.Modifiers;
+        if (Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin)) mods |= ModifierKeys.Windows;
+        return mods;
+    }
+
+    private void PreviewModifiers(ModifierKeys modifiers)
+    {
+        SyncModifiers(modifiers);
+        HotkeyBox.Text = modifiers == ModifierKeys.None
+            ? "正在录制，请按下组合键..."
+            : AppSettings.FormatHotkey(modifiers, "...");
+    }
+
+    private void HotkeyBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        InputMethod.SetIsInputMethodEnabled(HotkeyBox, false);
+        RecordingHint.Visibility = Visibility.Visible;
+        HotkeyStatusText.Visibility = Visibility.Collapsed;
+        PreviewModifiers(HeldModifiers());
+    }
+
+    private void HotkeyBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        RecordingHint.Visibility = Visibility.Collapsed;
+        HotkeyStatusText.Visibility = Visibility.Visible;
+        HotkeyBox.Text = _selection.Label;
+        SyncModifiers(_selection.Modifiers);
+    }
+
+    private void HotkeyBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var key = Hotkey.ResolveKey(e.Key, e.ImeProcessedKey, e.SystemKey);
+        var mods = HeldModifiers();
+        if (key == Key.Tab && mods is ModifierKeys.None or ModifierKeys.Shift) return;
         e.Handled = true;
-        WpfKey key = e.Key == WpfKey.System ? e.SystemKey : e.Key;
-
-        // Ignore pure modifier presses
-        if (key is WpfKey.LeftCtrl or WpfKey.RightCtrl
-            or WpfKey.LeftAlt or WpfKey.RightAlt
-            or WpfKey.LeftShift or WpfKey.RightShift
-            or WpfKey.LWin or WpfKey.RWin
-            or WpfKey.Escape)
-        {
-            return;
-        }
-
-        ModifierKeys mods = Keyboard.Modifiers;
-        bool isFunctionKey = key is >= WpfKey.F1 and <= WpfKey.F24 or WpfKey.Snapshot;
-
-        // Require at least one modifier unless it's an F-key or PrintScreen
-        if (mods == ModifierKeys.None && !isFunctionKey)
-        {
-            ShowStatus("普通字母/数字键请搭配 Ctrl / Alt / Shift 使用（或直接使用 F1~F12）", isError: true);
-            return;
-        }
-
-        _pendingModifiers = mods;
-        _pendingKey = key;
-        UpdateHotkeyBox();
-        ShowStatus("点击“保存设置”立即生效", isError: false);
+        if (!e.IsRepeat) RecordKey(key, mods);
     }
 
-    private void ResetHotkey_Click(object sender, RoutedEventArgs e)
+    internal void RecordKey(Key key, ModifierKeys modifiers)
     {
-        _pendingModifiers = ModifierKeys.Control | ModifierKeys.Shift;
-        _pendingKey = WpfKey.A;
-        UpdateHotkeyBox();
-        ShowStatus("已恢复默认快捷键 Ctrl + Shift + A，请点击“保存设置”生效", isError: false);
-    }
-
-    private void Save_Click(object sender, RoutedEventArgs e)
-    {
-        if (KeyInterop.VirtualKeyFromKey(_pendingKey) == 0)
+        if (key == Key.Escape)
         {
-            ShowStatus("请选择有效的快捷键。", true);
+            Form.Focus();
             return;
         }
-
-        _settings.HotkeyModifiers = _pendingModifiers;
-        _settings.HotkeyKey = _pendingKey;
-        _settings.AutoStart = AutoStartCheck.IsChecked == true;
-        _settings.DefaultSaveFormat = (FormatCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "png";
-
-        if (!Services.SettingsService.Save(_settings))
+        var flag = Hotkey.ModifierFor(key);
+        if (flag != ModifierKeys.None)
         {
-            ShowStatus("无法保存设置，请检查配置目录权限。", true);
+            PreviewModifiers(modifiers | flag);
             return;
         }
-        DialogResult = true;
+        if (!Hotkey.IsMainKey(key))
+        {
+            Form.Focus();
+            ShowStatus("未识别主键，请重试或在下方手动选择。", true);
+            return;
+        }
+        Form.Focus();
+        SelectHotkey(new(modifiers, key));
     }
 
-    private void Cancel_Click(object sender, RoutedEventArgs e)
+    private void HotkeyBox_PreviewKeyUp(object sender, KeyEventArgs e)
     {
-        DialogResult = false;
+        var key = Hotkey.ResolveKey(e.Key, e.ImeProcessedKey, e.SystemKey);
+        e.Handled = true;
+        // Some keyboards only deliver a key-up for PrintScreen.
+        if (key == Key.Snapshot) RecordKey(key, HeldModifiers());
+        else if (Hotkey.ModifierFor(key) != ModifierKeys.None) PreviewModifiers(HeldModifiers());
     }
+
+    private void ResetHotkey_Click(object sender, RoutedEventArgs e) => SelectHotkey(Hotkey.Default);
+
+    private async Task<string> RequestAsync(string command)
+    {
+        if (!_disconnected)
+        {
+            try { return await _request(command); }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                _disconnected = true;
+                SaveButton.IsEnabled = false;
+            }
+        }
+        return "Error 与托盘进程的连接已中断，请重新打开偏好设置。";
+    }
+
+    private async Task CheckAsync(Task previous, int revision)
+    {
+        await previous;
+        if (revision != _revision) return;
+        var reply = await RequestAsync($"CheckHotkey {_selection.Arguments}");
+        if (revision == _revision && !_saving)
+        {
+            if (reply == "OK") ShowStatus("快捷键可用，保存后生效。", false);
+            else ShowError(reply);
+        }
+    }
+
+    private void ShowError(string reply) => ShowStatus(reply switch
+    {
+        "Conflict" => $"快捷键 {_selection.Label} 已被其他软件占用，请换一个组合键",
+        _ when reply.StartsWith("Error ", StringComparison.Ordinal) => reply[6..],
+        _ => "托盘进程返回了未知响应，请重新打开偏好设置。"
+    }, true);
+
+    private async void Save_Click(object sender, RoutedEventArgs e)
+    {
+        if (_saving || !_selection.IsValid || _disconnected) return;
+        _saving = true;
+        Form.IsEnabled = false;
+        ShowStatus("正在保存设置…", false);
+        var auto = AutoStartCheck.IsChecked == true ? 1 : 0;
+        var format = FormatCombo.SelectedIndex == 1 ? "jpg" : "png";
+        await PendingCheck;
+        var reply = await RequestAsync($"ApplySettings {_selection.Arguments} {auto} {format}");
+        _saving = false;
+        if (reply == "OK") DialogResult = true;
+        else
+        {
+            Form.IsEnabled = true;
+            ShowError(reply);
+        }
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_saving) e.Cancel = true;
+        if (!e.Cancel) _revision++;
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 
     private void ShowStatus(string message, bool isError)
     {
         HotkeyStatusText.Text = message;
         HotkeyStatusText.Foreground = new SolidColorBrush(
-            isError ? WpfColor.FromRgb(0xF5, 0x4A, 0x45) : WpfColor.FromRgb(0x33, 0x70, 0xFF));
-        HotkeyStatusText.Visibility = Visibility.Visible;
+            isError ? Color.FromRgb(0xC5, 0x31, 0x2C) : Color.FromRgb(0x24, 0x5B, 0xDB));
     }
 }
