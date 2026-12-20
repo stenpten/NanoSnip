@@ -264,7 +264,7 @@ func TestSettingsDispatch(t *testing.T) {
 	app = tray{window: hwnd, busy: true, settingsCalls: make(chan settingsCall, 1)}
 	defer func() { unregisterHotkey.Call(hwnd, app.hotkey) }()
 	peek := user.NewProc("PeekMessageW")
-	for _, command := range []string{"CheckHotkey 7 113", "ApplySettings 7 113 0 png"} {
+	for _, command := range []string{"CheckHotkey 7 113", "ApplySettings 7 113 0 png 1", "Reload"} {
 		done := make(chan string, 1)
 		go func() { done <- app.dispatchSettings(command) }()
 		deadline := time.After(3 * time.Second)
@@ -287,7 +287,7 @@ func TestSettingsDispatch(t *testing.T) {
 			}
 		}
 	}
-	if app.hotkey == 0 || app.config.HotkeyKey != 113 || !app.busy {
+	if app.hotkey == 0 || app.config.HotkeyKey != 113 || !app.config.CheckUpdatesOnStartup || !app.busy {
 		t.Fatal("lost binding or ended session before Done")
 	}
 }

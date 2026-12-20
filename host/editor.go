@@ -138,6 +138,9 @@ func (e *editor) exchange(f *frame) (string, error) {
 		if r.err != nil {
 			return "", r.err
 		}
+		if f.command == "Shutdown" && r.line == "Done" {
+			return r.line, nil
+		}
 		if r.line != "Taken" && r.line != "Ready" {
 			return r.line, fmt.Errorf("%s", strings.TrimPrefix(r.line, "Error "))
 		}
@@ -159,7 +162,8 @@ func (e *editor) exchange(f *frame) (string, error) {
 		if !strings.HasPrefix(f.command, "Settings ") || line == "Done" {
 			return line, nil
 		}
-		if e.onSettings == nil || !(strings.HasPrefix(line, "CheckHotkey ") || strings.HasPrefix(line, "ApplySettings ")) {
+		if e.onSettings == nil || !(line == "CheckUpdate" || line == "Reload" ||
+			strings.HasPrefix(line, "CheckHotkey ") || strings.HasPrefix(line, "ApplySettings ")) {
 			return "accepted", fmt.Errorf("无法处理设置请求，请确认托盘和编辑器版本一致")
 		}
 		if _, err = fmt.Fprintln(pipe, e.onSettings(line)); err != nil {

@@ -7,6 +7,7 @@ public sealed class AppSettings
     public ModifierKeys HotkeyModifiers { get; set; } = Hotkey.Default.Modifiers;
     public Key HotkeyKey { get; set; } = Hotkey.Default.MainKey;
     public bool AutoStart { get; set; } = false;
+    public bool CheckUpdatesOnStartup { get; set; } = false;
     public string LastSaveDirectory { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
     public string DefaultSaveFormat { get; set; } = "png";
     public string ColorFormat { get; set; } = "HEX"; // HEX or RGB

@@ -42,13 +42,13 @@ public partial class App : Application
             }
             try
             {
-                await HandleRequestAsync(pipe);
+                if (!await HandleRequestAsync(pipe)) return;
             }
             catch (IOException) { return; }
         }
     }
 
-    private static async Task HandleRequestAsync(Stream pipe)
+    private static async Task<bool> HandleRequestAsync(Stream pipe)
     {
         using var reader = new StreamReader(pipe, Encoding.UTF8, false, 1024, true);
         using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 1024, true) { AutoFlush = true, NewLine = "\n" };
@@ -57,6 +57,9 @@ public partial class App : Application
             string? request = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
             switch (request?.Split(' '))
             {
+                case ["Shutdown"]:
+                    await writer.WriteLineAsync("Done");
+                    return false;
                 case ["Capture", var mapping, var x, var y, var width, var height]
                     when mapping.StartsWith(@"Local\NanoSnip_Frame_", StringComparison.Ordinal):
                     var bounds = new DesktopBounds(int.Parse(x), int.Parse(y), int.Parse(width), int.Parse(height));
@@ -69,7 +72,7 @@ public partial class App : Application
                     settings.AutoStart = enabled == "1";
                     async Task<string> RequestAsync(string command)
                     {
-                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(command == "CheckUpdate" ? 10 : 5));
                         await writer.WriteLineAsync(command.AsMemory(), timeout.Token);
                         return await reader.ReadLineAsync(timeout.Token) ?? throw new EndOfStreamException();
                     }
@@ -86,6 +89,7 @@ public partial class App : Application
         {
             await writer.WriteLineAsync("Error " + ex.Message.ReplaceLineEndings(" "));
         }
+        return true;
     }
 
     private static async Task<string> CaptureAsync(DesktopBounds bounds, string? mapping, StreamWriter? writer)

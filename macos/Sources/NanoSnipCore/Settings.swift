@@ -59,7 +59,16 @@ public struct Settings: Codable, Equatable, Sendable {
     public var shortcut = Shortcut.presets[0]
     public var format = SaveFormat.png
     public var directory: URL?
+    public var checkUpdatesOnStartup = false
     public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        shortcut = try values.decode(Shortcut.self, forKey: .shortcut)
+        format = try values.decode(SaveFormat.self, forKey: .format)
+        directory = try values.decodeIfPresent(URL.self, forKey: .directory)
+        checkUpdatesOnStartup = try values.decodeIfPresent(Bool.self, forKey: .checkUpdatesOnStartup) ?? false
+    }
 
     private enum Invalid: Error { case shortcut }
     private static let key = "NanoSnip.preferences.v1"

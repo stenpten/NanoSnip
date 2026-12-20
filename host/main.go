@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -41,12 +42,17 @@ type settingsCall struct {
 	reply   chan string
 }
 type tray struct {
-	window, icon, hotkey uintptr
-	config               settings
-	busy                 bool
-	editor               editor
-	results              chan result
-	settingsCalls        chan settingsCall
+	window, icon, hotkey              uintptr
+	config                            settings
+	busy                              bool
+	editor                            editor
+	results                           chan result
+	settingsCalls                     chan settingsCall
+	available                         *release
+	checking, notifyCheck, installing bool
+	checkReply                        chan string
+	checked                           chan updateResult
+	installDone                       chan error
 }
 
 // RegisterHotKey must run on the thread that owns the tray window.
@@ -62,7 +68,7 @@ func (t *tray) dispatchSettings(command string) string {
 }
 
 func (t *tray) request(preferences bool) {
-	if t.busy {
+	if t.busy || t.installing {
 		return
 	}
 	t.busy = true
@@ -92,7 +98,32 @@ func windowProc(hwnd, msg, w, l uintptr) uintptr {
 	case settingsMessage:
 		select {
 		case call := <-app.settingsCalls:
-			call.reply <- app.handleSettings(call.command)
+			if call.command == "CheckUpdate" {
+				app.beginCheck(false, call.reply)
+			} else {
+				call.reply <- app.handleSettings(call.command)
+			}
+		default:
+		}
+	case startupCheck:
+		if app.config.CheckUpdatesOnStartup && !app.installing && app.available == nil {
+			app.beginCheck(false, nil)
+		}
+	case checkMessage:
+		select {
+		case res := <-app.checked:
+			app.finishCheck(res)
+		default:
+		}
+	case installMessage:
+		select {
+		case err := <-app.installDone:
+			app.installing = false
+			if err == nil {
+				destroyWindow.Call(hwnd)
+			} else if err != errManual {
+				app.balloon(err.Error(), true)
+			}
 		default:
 		}
 	case operationDone:
@@ -108,7 +139,9 @@ func windowProc(hwnd, msg, w, l uintptr) uintptr {
 		default:
 		}
 	case 0x10:
-		destroyWindow.Call(hwnd)
+		if !app.installing {
+			destroyWindow.Call(hwnd)
+		}
 	case 2:
 		quit.Call(0)
 	case taskbarCreated:
@@ -145,6 +178,8 @@ func main() {
 	app.editor.onSettings = app.dispatchSettings
 	app.settingsCalls = make(chan settingsCall, 1)
 	app.results = make(chan result, 1)
+	app.checked = make(chan updateResult, 1)
+	app.installDone = make(chan error, 1)
 	instance, _, _ := kernel.NewProc("GetModuleHandleW").Call(0)
 	taskbarCreated, _, _ = user.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(wide("TaskbarCreated"))))
 	wc := windowClass{proc: syscall.NewCallback(windowProc), instance: instance, name: wide("NanoSnipHost")}
@@ -168,6 +203,8 @@ func main() {
 	hotkeyErr := app.apply(config)
 	captureNow := len(os.Args) > 1 && os.Args[1] == "--capture"
 	switch {
+	case len(os.Args) > 1 && os.Args[1] == "--update-failed":
+		app.balloon("更新失败，已恢复原版本。请从 GitHub 发布页手动更新。", true)
 	case hotkeyErr != nil:
 		app.balloon(hotkeyErr.Error(), true)
 	case configErr != nil:
@@ -177,6 +214,9 @@ func main() {
 	}
 	if captureNow {
 		post.Call(app.window, startCapture, 0, 0)
+	}
+	if config.CheckUpdatesOnStartup {
+		time.AfterFunc(6*time.Second, func() { post.Call(app.window, startupCheck, 0, 0) })
 	}
 	get := user.NewProc("GetMessageW")
 	dispatch := user.NewProc("DispatchMessageW")

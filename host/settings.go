@@ -192,10 +192,11 @@ var keys = [...]struct {
 }
 
 type settings struct {
-	HotkeyModifiers   int
-	HotkeyKey         int
-	AutoStart         bool
-	DefaultSaveFormat string
+	HotkeyModifiers       int
+	HotkeyKey             int
+	AutoStart             bool
+	CheckUpdatesOnStartup bool
+	DefaultSaveFormat     string
 }
 
 // Match the Editor's WPF key rules, including keys represented by a nonzero
@@ -263,6 +264,7 @@ func saveSettings(s settings) error {
 	fields["HotkeyKey"], _ = json.Marshal(s.HotkeyKey)
 	fields["HotkeyModifiers"], _ = json.Marshal(s.HotkeyModifiers)
 	fields["AutoStart"], _ = json.Marshal(s.AutoStart)
+	fields["CheckUpdatesOnStartup"], _ = json.Marshal(s.CheckUpdatesOnStartup)
 	if s.DefaultSaveFormat != "" {
 		fields["DefaultSaveFormat"], _ = json.Marshal(s.DefaultSaveFormat)
 	}

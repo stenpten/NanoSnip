@@ -17,6 +17,7 @@ open dist/NanoSnip.app
 
 - `dist/NanoSnip.app` 包含 Release 可执行文件、Info.plist 和原生生成的 AppIcon.icns。
 - `dist/NanoSnip-macos.zip` 用 ditto 打包，解压即得应用。通用版通过 lipo 合并并校验两个架构。
+- `dist/SHA256SUMS.txt` 记录 ZIP 的 SHA-256。构建后可运行 `(cd dist && shasum -a 256 -c SHA256SUMS.txt)` 验证。
 - 默认使用本地 ad hoc 签名，可通过环境变量 `CODE_SIGN_IDENTITY` 选择本机签名身份。脚本不执行公证。建议将应用放到固定位置（例如“应用程序”）再授予权限。更换签名或移动应用后，系统可能再次请求授权。
 
 ## 权限与操作
@@ -38,6 +39,8 @@ open dist/NanoSnip.app
 偏好设置中可直接录制物理按键、勾选修饰键并选择主键，也可点四种预设。录制时按 Esc 恢复之前的组合。普通主键须带 ⌘、⌥ 或 ⌃，F1–F20 可单独使用。系统功能键映射可能需要同时按 Fn。设置窗口打开期间暂停呼出截图。Carbon 检测到冲突时会保留原绑定并显示错误。
 
 偏好设置保存在当前用户的 UserDefaults 中。登录启动由 [SMAppService.mainApp](https://developer.apple.com/documentation/servicemanagement/smappservice) 管理，若系统要求确认，可从设置窗口进入系统登录项。
+
+v1.2.0 起可从右键菜单或偏好设置手动检查更新。启动检查默认关闭，开启后仅在启动时检查一次。检查只请求 GitHub Releases 公开接口，使用 5 秒超时的临时会话。发现新版后可阅读摘要并打开发布页手动下载。
 
 ## 代码与内存生命周期
 

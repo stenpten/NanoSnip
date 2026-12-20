@@ -127,7 +127,7 @@
                       Width="26" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <StackPanel>
-                <TextBlock Text="NanoSnip 截图工具" FontSize="16" FontWeight="SemiBold" Foreground="#1F2329" />
+                <TextBlock x:Name="VersionText" FontSize="16" FontWeight="SemiBold" Foreground="#1F2329" />
                 <TextBlock Text="原生离线 · 高性能 · 飞书风格标注" FontSize="11.5" Foreground="#86909C" />
             </StackPanel>
         </StackPanel>
@@ -215,6 +215,20 @@
                           FontSize="13"
                           Foreground="#1F2329"
                           VerticalContentAlignment="Center" />
+                <Separator Background="#EFF0F1" Margin="0,14" />
+                <CheckBox x:Name="StartupUpdateCheck" FontSize="12" Foreground="#1F2329"
+                          Content="启动时检查新版本（仅请求 GitHub Releases，默认关闭）"
+                          VerticalContentAlignment="Center" />
+                <DockPanel Margin="0,10,0,0">
+                    <Button x:Name="CheckUpdateButton" DockPanel.Dock="Left" Content="检查更新"
+                            Click="CheckUpdate_Click" Style="{StaticResource GhostBtn}" Height="30" />
+                    <Button x:Name="DownloadButton" DockPanel.Dock="Right" Content="前往下载"
+                            Click="Download_Click" Style="{StaticResource GhostBtn}" Height="30"
+                            Foreground="#245BDB" Visibility="Collapsed" />
+                    <TextBlock x:Name="UpdateStatus" Margin="10,0" TextWrapping="Wrap"
+                               VerticalAlignment="Center" Foreground="#4E5969" FontSize="12"
+                               AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
             </StackPanel>
         </Border>
 

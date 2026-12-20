@@ -19,6 +19,9 @@ private final class RecordingWindow: NSWindow {
 @MainActor
 final class Preferences: NSWindowController, NSWindowDelegate {
     private let hotKey: GlobalHotKey
+    private let updater: Updater
+    private let startupUpdates = NSButton(checkboxWithTitle: "启动时检查新版本（仅请求 GitHub Releases，默认关闭）",
+                                          target: nil, action: nil)
     private let onClose: () -> Void
     private var model = Settings.load()
     private var recording = false
@@ -31,10 +34,11 @@ final class Preferences: NSWindowController, NSWindowDelegate {
     private let message = NSTextField(wrappingLabelWithString: "")
     private let save = NSButton()
 
-    init(hotKey: GlobalHotKey, onClose: @escaping () -> Void) {
+    init(hotKey: GlobalHotKey, updater: Updater, onClose: @escaping () -> Void) {
         self.hotKey = hotKey
+        self.updater = updater
         self.onClose = onClose
-        let panel = RecordingWindow(contentRect: NSRect(x: 0, y: 0, width: 454, height: 380),
+        let panel = RecordingWindow(contentRect: NSRect(x: 0, y: 0, width: 454, height: 460),
                                     styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init(window: panel)
         panel.title = "NanoSnip · 偏好设置"
@@ -52,39 +56,45 @@ final class Preferences: NSWindowController, NSWindowDelegate {
             field.font = .systemFont(ofSize: 13, weight: .semibold)
             place(field, 24, y, 125, 22)
         }
-        label("全局截图快捷键", 331)
+        label("全局截图快捷键", 411)
         record.bezelStyle = .rounded
         record.target = self
         record.action = #selector(begin)
-        place(record, 149, 327, 280)
+        place(record, 149, 407, 280)
         for (i, pair) in Modifiers.labels.enumerated() {
             let check = NSButton(checkboxWithTitle: pair.1, target: self, action: #selector(selectKey))
             checks.append(check)
-            place(check, 26 + CGFloat(i) * 70, 282, 63)
+            place(check, 26 + CGFloat(i) * 70, 362, 63)
         }
         keys.addItems(withTitles: Shortcut.keys.map { $0.0 })
         keys.target = self
         keys.action = #selector(selectKey)
-        place(keys, 307, 282, 122)
+        place(keys, 307, 362, 122)
         for (i, key) in Shortcut.presets.enumerated() {
             let button = NSButton(title: key.display, target: self, action: #selector(preset(_:)))
             button.setButtonType(.pushOnPushOff)
             button.tag = i
             presets.append(button)
-            place(button, 22 + CGFloat(i) * 103, 239, 99)
+            place(button, 22 + CGFloat(i) * 103, 319, 99)
         }
         let divider = NSBox()
         divider.boxType = .separator
-        place(divider, 24, 220, 406, 1)
-        label("默认文件格式", 175)
+        place(divider, 24, 300, 406, 1)
+        label("默认文件格式", 255)
         format.addItems(withTitles: ["PNG", "JPG"])
         format.selectItem(at: model.format == .png ? 0 : 1)
-        place(format, 307, 173, 122)
+        place(format, 307, 253, 122)
         let status = SMAppService.mainApp.status
         login.state = status == .enabled || status == .requiresApproval ? .on : .off
-        place(login, 24, 127, 245)
+        place(login, 24, 207, 245)
         let manage = NSButton(title: "系统登录项…", target: self, action: #selector(manageLogin))
-        place(manage, 300, 127, 129)
+        place(manage, 300, 207, 129)
+        startupUpdates.state = model.checkUpdatesOnStartup ? .on : .off
+        place(startupUpdates, 24, 167, 406)
+        let version = NSTextField(labelWithString: "NanoSnip v\(updater.version)")
+        place(version, 24, 130, 266, 22)
+        let update = NSButton(title: "检查更新", target: self, action: #selector(checkUpdate))
+        place(update, 300, 127, 129)
         message.textColor = .systemRed
         place(message, 25, 64, 404, 52)
         let cancel = NSButton(title: "取消", target: self, action: #selector(cancelChanges))
@@ -105,6 +115,7 @@ final class Preferences: NSWindowController, NSWindowDelegate {
     }
     func showError(_ text: String) { message.stringValue = text }
     @objc private func manageLogin() { SMAppService.openSystemSettingsLoginItems() }
+    @objc private func checkUpdate() { updater.check(manual: true) }
     @objc private func cancelChanges() { window?.close() }
     @objc private func begin() {
         if recording { sync(); return }
@@ -177,6 +188,7 @@ final class Preferences: NSWindowController, NSWindowDelegate {
     @objc private func persist() {
         guard !recording else { return }
         model.format = format.indexOfSelectedItem == 0 ? .png : .jpg
+        model.checkUpdatesOnStartup = startupUpdates.state == .on
         do {
             try hotKey.change(to: model.shortcut) {
                 let service = SMAppService.mainApp

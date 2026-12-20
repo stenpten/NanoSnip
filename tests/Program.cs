@@ -1,4 +1,5 @@
 using System.IO.MemoryMappedFiles;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -25,6 +26,7 @@ internal static partial class Program
                 HotkeyRules();
                 await HotkeyControls();
                 HotkeySave();
+                await UpdateControls();
                 Geometry();
                 History();
                 Mapping();
@@ -49,6 +51,46 @@ internal static partial class Program
     }
 
     private static void Pass(string name) => Console.WriteLine($"PASS {++passed} {name}");
+
+    private static async Task UpdateControls()
+    {
+        Check(!new AppSettings().CheckUpdatesOnStartup &&
+              JsonSerializer.Deserialize<AppSettings>("{}")?.CheckUpdatesOnStartup == false, "offline defaults");
+        var json = JsonSerializer.Serialize(new AppSettings { CheckUpdatesOnStartup = true });
+        Check(json.Contains("\"CheckUpdatesOnStartup\":true") &&
+              JsonSerializer.Deserialize<AppSettings>(json)?.CheckUpdatesOnStartup == true, "update opt-in");
+        var result = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = new List<string>();
+        var window = new SettingsWindow(new AppSettings(), cmd =>
+        {
+            requests.Add(cmd);
+            return cmd == "CheckUpdate" ? result.Task : Task.FromResult("OK");
+        });
+        Check(window.StartupUpdateCheck.IsChecked == false && requests.Count == 1 &&
+              requests[0].StartsWith("CheckHotkey "), "unexpected automatic check");
+        Click(window.CheckUpdateButton);
+        window.RecordKey(System.Windows.Input.Key.F1, System.Windows.Input.ModifierKeys.None);
+        Check(!window.CheckUpdateButton.IsEnabled && window.UpdateStatus.Text.Contains("正在检查") &&
+              requests.Count == 2 && requests[1] == "CheckUpdate", "parallel pipe request");
+        result.SetResult("UpdateAvailable 1.3.0 https://github.com/stenpten/NanoSnip/releases/tag/v1.3.0");
+        await window.PendingCheck;
+        Check(window.DownloadButton.Visibility == Visibility.Visible && window.UpdateStatus.Text.Contains("v1.3.0")
+              && requests.Last() == "CheckHotkey 0 90", "missing download link or queued probe");
+        window.Close();
+        foreach (var (reply, expected) in new[] {
+            ("UpdateLatest 1.2.0", "已是最新版"),
+            ("UpdateError 请检查网络", "请检查网络"),
+            ("UpdateAvailable 1.3.0 https://example.org", "检查失败") })
+        {
+            var dialog = new SettingsWindow(new AppSettings(), cmd => Task.FromResult(cmd == "CheckUpdate" ? reply : "OK"));
+            Click(dialog.CheckUpdateButton);
+            await dialog.PendingCheck;
+            Check(dialog.UpdateStatus.Text.Contains(expected) && dialog.DownloadButton.Visibility == Visibility.Collapsed
+                  && dialog.CheckUpdateButton.IsEnabled, "update response " + reply);
+            dialog.Close();
+        }
+        Pass("offline defaults, opt-in serialization, async update and pipe ordering");
+    }
 
     private static void Geometry()
     {

@@ -20,8 +20,11 @@ jobs:
       - run: swift test -Xswiftc -strict-concurrency=complete
       - run: bash build-app.sh universal
       - run: unzip -t dist/NanoSnip-macos.zip
+      - run: cd dist && shasum -a 256 -c SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: NanoSnip-macos
-          path: macos/dist/NanoSnip-macos.zip
+          path: |
+            macos/dist/NanoSnip-macos.zip
+            macos/dist/SHA256SUMS.txt
           if-no-files-found: error

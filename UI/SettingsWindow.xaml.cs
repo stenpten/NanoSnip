@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -16,6 +18,8 @@ public partial class SettingsWindow : Window
     private Hotkey _selection;
     private bool _syncing, _saving, _disconnected;
     private int _revision;
+    private Uri? _download;
+    private bool _closed;
 
     // One outstanding request per pipe. Drain the last probe before sending Done on cancel.
     internal Task PendingCheck { get; private set; } = Task.CompletedTask;
@@ -41,6 +45,11 @@ public partial class SettingsWindow : Window
         AddPreset(new(ModifierKeys.None, Key.F1));
 
         AutoStartCheck.IsChecked = settings.AutoStart;
+        StartupUpdateCheck.IsChecked = settings.CheckUpdatesOnStartup;
+        var assembly = typeof(SettingsWindow).Assembly;
+        var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? assembly.GetName().Version?.ToString(3);
+        VersionText.Text = $"NanoSnip 截图工具  v{version}";
         FormatCombo.SelectedIndex = string.Equals(settings.DefaultSaveFormat, "jpg", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
         var current = new Hotkey(settings.HotkeyModifiers, settings.HotkeyKey);
         SelectHotkey(current.IsValid ? current : Hotkey.Default);
@@ -196,6 +205,50 @@ public partial class SettingsWindow : Window
         _ => "托盘进程返回了未知响应，请重新打开偏好设置。"
     }, true);
 
+    private void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdateButton.IsEnabled = false;
+        UpdateStatus.Text = "正在检查更新…";
+        DownloadButton.Visibility = Visibility.Collapsed;
+        _download = null;
+        PendingCheck = CheckUpdateAsync(PendingCheck);
+    }
+
+    private async Task CheckUpdateAsync(Task previous)
+    {
+        await previous;
+        if (_closed) return;
+        var reply = await RequestAsync("CheckUpdate");
+        if (_closed) return;
+        CheckUpdateButton.IsEnabled = !_disconnected;
+        const string prefix = "https://github.com/stenpten/NanoSnip/releases/tag/";
+        switch (reply.Split(' ', 3))
+        {
+            case ["UpdateLatest", var version]:
+                UpdateStatus.Text = $"已是最新版 v{version}";
+                break;
+            case ["UpdateAvailable", var tag, var url] when
+                (url == prefix + tag || url == prefix + "v" + tag) &&
+                tag.Length > 0 && tag.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+') &&
+                Uri.TryCreate(url, UriKind.Absolute, out var page):
+                _download = page;
+                UpdateStatus.Text = $"发现新版本 v{tag}";
+                DownloadButton.Visibility = Visibility.Visible;
+                break;
+            default:
+                UpdateStatus.Text = reply.StartsWith("UpdateError ", StringComparison.Ordinal) ? reply[12..]
+                    : reply.StartsWith("Error ", StringComparison.Ordinal) ? reply[6..] : "检查失败，请稍后重试。";
+                break;
+        }
+    }
+
+    private void Download_Click(object sender, RoutedEventArgs e)
+    {
+        if (_download is null) return;
+        try { Process.Start(new ProcessStartInfo(_download.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Win32Exception) { UpdateStatus.Text = "无法打开默认浏览器，请检查系统设置。"; }
+    }
+
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
         if (_saving || !_selection.IsValid || _disconnected) return;
@@ -205,7 +258,8 @@ public partial class SettingsWindow : Window
         var auto = AutoStartCheck.IsChecked == true ? 1 : 0;
         var format = FormatCombo.SelectedIndex == 1 ? "jpg" : "png";
         await PendingCheck;
-        var reply = await RequestAsync($"ApplySettings {_selection.Arguments} {auto} {format}");
+        var updates = StartupUpdateCheck.IsChecked == true ? 1 : 0;
+        var reply = await RequestAsync($"ApplySettings {_selection.Arguments} {auto} {format} {updates}");
         _saving = false;
         if (reply == "OK") DialogResult = true;
         else
@@ -219,7 +273,7 @@ public partial class SettingsWindow : Window
     {
         base.OnClosing(e);
         if (_saving) e.Cancel = true;
-        if (!e.Cancel) _revision++;
+        if (!e.Cancel) { _revision++; _closed = true; }
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;

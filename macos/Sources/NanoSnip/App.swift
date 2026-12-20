@@ -18,6 +18,7 @@ struct NanoSnipApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var status: NSStatusItem?
     private let hotKey = GlobalHotKey()
+    private let updater = Updater()
     private var session: CaptureSession?
     private var preferences: Preferences?
     private var prompting = false
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.target = self
         item.button?.action = #selector(click)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        updater.scheduleIfEnabled()
         do {
             try hotKey.install()
             try hotKey.change(to: Settings.load().shortcut) {}
@@ -49,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.currentEvent?.modifierFlags.contains(.control) == true {
             let menu = NSMenu()
             for (title, action) in [("截屏", #selector(start)), ("偏好设置…", #selector(openPreferences)),
+                                    (updater.menuTitle, #selector(checkUpdate)),
                                     ("退出 NanoSnip", #selector(quit))] {
                 menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
             }
@@ -59,11 +62,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
+    @objc private func checkUpdate() { updater.selectMenuItem() }
 
     @objc private func openPreferences() {
         guard session == nil else { return }
         if preferences == nil {
-            preferences = Preferences(hotKey: hotKey) { [weak self] in self?.preferences = nil }
+            preferences = Preferences(hotKey: hotKey, updater: updater) { [weak self] in self?.preferences = nil }
         }
         NSApp.activate(ignoringOtherApps: true)
         preferences?.window?.makeKeyAndOrderFront(nil)

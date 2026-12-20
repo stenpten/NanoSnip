@@ -40,4 +40,5 @@ ditto -c -k --keepParent "$app" "$stage/NanoSnip-macos.zip"
 rm -rf dist/NanoSnip.app
 mv "$app" dist/
 mv -f "$stage/NanoSnip-macos.zip" dist/
-echo "Built dist/NanoSnip.app and dist/NanoSnip-macos.zip ($arch)"
+(cd dist && shasum -a 256 NanoSnip-macos.zip > SHA256SUMS.txt)
+echo "Built dist/NanoSnip.app, dist/NanoSnip-macos.zip ($arch) and dist/SHA256SUMS.txt"

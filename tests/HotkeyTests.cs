@@ -87,7 +87,7 @@ internal static partial class Program
         var window = new SettingsWindow(new AppSettings(), cmd =>
         {
             commands.Add(cmd);
-            return Task.FromResult(cmd == "ApplySettings 6 44 1 jpg" ? "Conflict" : "OK");
+            return Task.FromResult(cmd == "ApplySettings 6 44 1 jpg 1" ? "Conflict" : "OK");
         }) { ShowInTaskbar = false, Opacity = 0 };
         // Exercise the real modal window and its click handlers without sending OS input.
         Exception? failure = null;
@@ -104,6 +104,7 @@ internal static partial class Program
                 Check(!window.HotkeyBox.IsKeyboardFocused && window.HotkeyBox.Text == "Ctrl + Shift + A"
                     && window.WinChip.IsChecked == false, "Escape did not restore selection");
                 window.AutoStartCheck.IsChecked = true;
+                window.StartupUpdateCheck.IsChecked = true;
                 window.FormatCombo.SelectedIndex = 1;
                 Click(window.SaveButton);
                 Check(window.IsVisible && window.SaveButton.IsEnabled &&
@@ -117,8 +118,8 @@ internal static partial class Program
         };
         bool? saved = window.ShowDialog();
         if (failure != null) throw failure;
-        Check(saved == true && commands.SequenceEqual(new[] { "CheckHotkey 6 44", "ApplySettings 6 44 1 jpg",
-            "CheckHotkey 0 90", "ApplySettings 0 90 1 jpg" }), "save protocol");
+        Check(saved == true && commands.SequenceEqual(new[] { "CheckHotkey 6 44", "ApplySettings 6 44 1 jpg 1",
+            "CheckHotkey 0 90", "ApplySettings 0 90 1 jpg 1" }), "save protocol");
         Pass("modal conflict stays open, retry closes only on Host acknowledgement");
     }
 }

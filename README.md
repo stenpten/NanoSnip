@@ -2,7 +2,7 @@
 
 # NanoSnip
 
-**原生截屏与矢量标注 · Windows 版实测仅 2.1 MB 常驻**
+**原生截屏与矢量标注 · 默认离线 · 零遥测**
 
 一款面向 Windows 和 macOS 的离线开源截屏工具，灵感源自飞书截图体验。
 Windows 版采用 **Go Win32 托盘 + 按需 .NET 8 WPF 编辑器**，[macOS 版](./macos/README.md)使用 **Swift + AppKit**。
@@ -12,7 +12,7 @@ Windows 版采用 **Go Win32 托盘 + 按需 .NET 8 WPF 编辑器**，[macOS 版
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-0078D6?style=flat-square&logo=windows)](https://github.com/stenpten/NanoSnip/releases)
 [![macOS](https://img.shields.io/badge/macOS-13%2B-24292F?style=flat-square&logo=apple)](./macos/README.md)
 [![Idle Memory](https://img.shields.io/badge/Idle%20Memory-~2.1%20MB-3370FF?style=flat-square)](#-性能与内存实测)
-[![Offline](https://img.shields.io/badge/100%25%20Offline-Zero%20Telemetry-34C724?style=flat-square)](#-隐私与安全)
+[![Offline](https://img.shields.io/badge/Offline%20by%20default-Zero%20Telemetry-34C724?style=flat-square)](#-隐私与安全)
 [![License](https://img.shields.io/badge/License-MIT-F5F5F7?style=flat-square)](./LICENSE)
 
 <br />
@@ -22,6 +22,17 @@ Windows 版采用 **Go Win32 托盘 + 按需 .NET 8 WPF 编辑器**，[macOS 版
 </div>
 
 ---
+
+## 隐私优先的可选检查更新
+
+从 **v1.2.0** 起，Windows 和 macOS 都可以右键点击托盘或菜单栏图标，选择「检查更新」，也可以在偏好设置中查看当前版本并手动检查。
+
+「启动时检查新版本」**默认关闭**。保持关闭且不手动检查时，NanoSnip 不发起网络请求。开启并保存后，每次启动延迟 6 秒检查一次，不定时轮询。启动检查失败时静默跳过，手动检查会显示错误。
+
+检查只向 [GitHub Releases 公开接口](https://api.github.com/repos/stenpten/NanoSnip/releases/latest) 发送一次 GET 请求，超时为 5 秒。请求使用 `NanoSnip/<版本号>` 作为 User-Agent，不上传截图、设置、机器 ID 或用户标识。
+
+- **Windows** 在发现新版后会弹出一次托盘提示。点击「发现新版本」才会下载发布包和 `SHA256SUMS.txt`。SHA-256 匹配后，程序会退出、备份并逐个替换两个 EXE，然后重启。校验失败会删除临时文件并中止。缺少对应资产、校验记录或安装目录不可写时，改为打开发布页。偏好设置里的「前往下载」始终打开发布页。
+- **macOS** 在弹窗中显示版本和更新摘要。点击「打开下载页」后自行下载。可用 `shasum -a 256 NanoSnip-macos.zip` 对照同一发布页的 `SHA256SUMS.txt`。
 
 ## NanoSnip for macOS
 
@@ -42,7 +53,7 @@ open dist/NanoSnip.app
 - **极致轻量，仅 ~2.1 MB 后台常驻**
   - 常驻系统托盘的仅为一个纯原生 Go Win32 宿主进程（无 Electron、无浏览器内核、无常驻 CLR）。
   - 截屏编辑器按需唤起，截完保留 **20 秒热待机**（连续截屏零冷启动延迟），超时后自动彻底退出，完整归还 .NET / WPF / WIC / GPU 内存。
-  - 完整发布包仅约 **2.7 MB**（两个原生可执行文件）。
+  - Windows ZIP 发布包约 **2.7 MiB**，内含两个可执行文件。
 - **多屏 & 高 DPI 1:1 清晰捕获**
   - 完整支持 `PerMonitorV2` DPI 感知与多显示器混合缩放（100% / 125% / 150% / 200%）。
   - 通过 Win32 `CreateDIBSection` + `BitBlt` 直接捕获到共享内存，消除整帧托管像素拷贝，截图 1:1 锐利不发虚。
@@ -52,14 +63,14 @@ open dist/NanoSnip.app
 - **顺手的完整矢量标注工具栏**
   - **9 种工具**：矩形、椭圆（`Shift` 正圆/正方形）、渐粗楔形实心箭头、平滑画笔、半透明荧光笔、**12×12 无漏码马赛克**（涂抹/框选）、**异步模糊打码**（涂抹/框选）、**自动递增序号 ① ② ③**（支持拖拽拉出气泡尖尾）、**原地文字标注**（支持 IME 与双击二次编辑）。
   - **真矢量二次编辑**：点击任意已画标注即可拖动位置或 `Delete` 删除；采用**命令模式撤销/重做（`Ctrl+Z` / `Ctrl+Y`）**与 `DrawingVisual` 分层渲染，告别长笔迹卡顿与 `O(N²)` 内存膨胀。
-- **100% 纯离线，零遥测**
-  - 不需要登录账号、不发起任何网络请求、默认仅写入剪贴板不乱存磁盘，保护隐私与工作内容。
+- **默认离线，零遥测**
+  - 不需要登录账号，截图在本机处理，默认仅写入剪贴板。
 
 ---
 
 ## 📊 性能与内存实测
 
-测试环境：Windows 11 x64，2560 × 1600（150% 缩放），Release x64 构建实测：
+以下为加入可选更新功能前的基准数据。测试使用 Windows 11 x64，2560 × 1600（150% 缩放），Release x64 构建。
 
 | 指标 | 优化前（单进程 WPF 常驻） | NanoSnip 双进程架构 | 降幅 |
 |---|---:|---:|---:|
@@ -97,7 +108,7 @@ flowchart LR
 
 ### 方式二：从源码一键构建
 
-环境要求：Windows 10/11 (x64)、[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)、[Go 1.22+](https://go.dev/dl/)。
+环境要求：Windows 10/11 (x64)、[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)、[Go 1.25+](https://go.dev/dl/)。
 
 ```powershell
 git clone https://github.com/stenpten/NanoSnip.git
@@ -108,7 +119,12 @@ cd NanoSnip
 
 # 编译并运行全部单元测试 + 双进程集成测试
 .\build.ps1 -Integration
+
+# 统一注入版本号，并额外生成 Windows ZIP 和 SHA256SUMS.txt
+.\build.ps1 -Version 1.2.0 -Package
 ```
+
+发布双端版本时，将两端生成的校验记录合并到同一个 `SHA256SUMS.txt`，与两个 ZIP 一起上传。每个文件名只保留一条记录。
 
 ---
 
@@ -133,7 +149,7 @@ cd NanoSnip
 
 ## 🔒 隐私与安全
 
-- **零联网**：全程纯本地离线运行，不包含任何统计、更新上报或云同步代码。
+- **默认离线**。仅在手动检查或启用启动检查后访问 GitHub，没有遥测和云同步。
 - **按需保存**：点“完成”仅复制到系统剪贴板，不会在硬盘偷偷留存截图历史；仅在手动保存时写入文件。
 - **配置透明**：所有偏好设置以明文 JSON 保存在 `%LOCALAPPDATA%\NanoSnip\settings.json`。
 

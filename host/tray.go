@@ -14,6 +14,9 @@ const (
 	operationDone   = 0x8002
 	startCapture    = 0x8003
 	settingsMessage = 0x8004
+	startupCheck    = 0x8005
+	checkMessage    = 0x8006
+	installMessage  = 0x8007
 )
 
 var (
@@ -137,7 +140,7 @@ func (t *tray) menu() {
 	if t.config.AutoStart {
 		check = 8
 	}
-	if t.busy {
+	if t.busy || t.installing {
 		disabled = 1
 	}
 	label := t.config.label()
@@ -147,8 +150,23 @@ func (t *tray) menu() {
 	add(1, disabled, "截图\t"+label)
 	add(2, disabled, "偏好设置")
 	add(3, check|disabled, "开机自动启动")
+	offer := t.available
+	switch {
+	case t.installing:
+		add(5, 1, "正在准备更新…")
+	case t.checking:
+		add(5, 1, "正在检查更新…")
+	case offer != nil:
+		add(5, disabled, "发现新版本 v"+strings.TrimPrefix(offer.Tag, "v")+"（点击更新）")
+	default:
+		add(5, disabled, "检查更新... (v"+appVersion+")")
+	}
 	add(0, 0x800, "")
-	add(4, 0, "退出")
+	if t.installing {
+		add(4, 1, "退出")
+	} else {
+		add(4, 0, "退出")
+	}
 	var pt [2]int32
 	getCursor.Call(uintptr(unsafe.Pointer(&pt)))
 	foreground.Call(t.window)
@@ -174,6 +192,15 @@ func (t *tray) menu() {
 		}
 	case 4:
 		post.Call(t.window, 0x10, 0, 0)
+	case 5:
+		if t.busy || t.installing {
+			return
+		}
+		if offer != nil && offer == t.available && !t.checking {
+			t.install(offer)
+		} else {
+			t.beginCheck(true, nil)
+		}
 	}
 }
 
@@ -233,9 +260,18 @@ func (t *tray) persist(next settings) error {
 }
 
 func (t *tray) handleSettings(command string) string {
+	if command == "Reload" {
+		s, err := loadSettings()
+		if err != nil {
+			return "Error 无法重新读取设置。"
+		}
+		t.config.CheckUpdatesOnStartup = s.CheckUpdatesOnStartup
+		return "OK"
+	}
 	fields := strings.Fields(command)
 	check := len(fields) == 3 && fields[0] == "CheckHotkey"
-	if !check && (len(fields) != 5 || fields[0] != "ApplySettings" ||
+	if !check && ((len(fields) != 5 && len(fields) != 6) || fields[0] != "ApplySettings" ||
+		(len(fields) == 6 && fields[5] != "0" && fields[5] != "1") ||
 		(fields[3] != "0" && fields[3] != "1") || (fields[4] != "png" && fields[4] != "jpg")) {
 		return "Error 无效的设置请求。"
 	}
@@ -261,6 +297,10 @@ func (t *tray) handleSettings(command string) string {
 	if !check {
 		next.AutoStart = fields[3] == "1"
 		next.DefaultSaveFormat = fields[4]
+		next.CheckUpdatesOnStartup = t.config.CheckUpdatesOnStartup
+		if len(fields) == 6 {
+			next.CheckUpdatesOnStartup = fields[5] == "1"
+		}
 		if err = t.persist(next); err != nil {
 			return "Error " + err.Error()
 		}
