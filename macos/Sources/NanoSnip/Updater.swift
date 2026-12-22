@@ -78,10 +78,31 @@ final class Updater {
         request.setValue("*", forHTTPHeaderField: "Accept-Language")
         request.setValue("NanoSnip/\(version)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 1_048_576 else {
+        if let http = response as? HTTPURLResponse {
+            if http.statusCode == 200, data.count <= 1_048_576 {
+                return try UpdateChecker.available(data, current: version)
+            }
+            if http.statusCode == 403 || http.statusCode == 429 {
+                return try await fetchViaRedirect(session: session, version: version)
+            }
+        }
+        throw URLError(.badServerResponse)
+    }
+
+    private nonisolated static func fetchViaRedirect(session: URLSession, version: String) async throws -> UpdateChecker.Release? {
+        guard let url = URL(string: "https://github.com/stenpten/NanoSnip/releases/latest") else {
+            throw URLError(.badURL)
+        }
+        var request = URLRequest(url: url, timeoutInterval: 5)
+        request.httpMethod = "HEAD"
+        request.setValue("NanoSnip/\(version)", forHTTPHeaderField: "User-Agent")
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (301...308).contains(http.statusCode),
+              let location = http.value(forHTTPHeaderField: "Location") else {
             throw URLError(.badServerResponse)
         }
-        return try UpdateChecker.available(data, current: version)
+        return try UpdateChecker.available(redirectLocation: location, current: version)
     }
 
     private func show(_ release: UpdateChecker.Release) {

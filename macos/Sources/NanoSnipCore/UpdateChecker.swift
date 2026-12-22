@@ -86,6 +86,18 @@ public enum UpdateChecker {
         return Release(version: version, page: page, body: response.body ?? "")
     }
 
+    public static func available(redirectLocation: String, current: String) throws -> Release? {
+        let prefix = "https://github.com/stenpten/NanoSnip/releases/tag/"
+        guard redirectLocation.hasPrefix(prefix) else { throw Failure.invalidRelease }
+        let tag = String(redirectLocation.dropFirst(prefix.count))
+        guard !tag.isEmpty, !tag.contains("/"), !tag.contains("?"), !tag.contains("#"),
+              let latest = SemanticVersion(tag), let local = SemanticVersion(current),
+              let page = URL(string: redirectLocation) else { throw Failure.invalidRelease }
+        guard local < latest else { return nil }
+        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        return Release(version: version, page: page, body: "")
+    }
+
     public static func checksum(in manifest: String, filename: String) -> String? {
         var result: String?
         let text = manifest.dropFirst(manifest.hasPrefix("\u{FEFF}") ? 1 : 0)

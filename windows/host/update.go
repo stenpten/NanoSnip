@@ -16,9 +16,10 @@ import (
 var appVersion = "1.3.0"
 
 const (
-	latestURL   = "https://api.github.com/repos/stenpten/NanoSnip/releases/latest"
-	releasesURL = "https://github.com/stenpten/NanoSnip/releases/"
-	sumsName    = "SHA256SUMS.txt"
+	latestURL     = "https://api.github.com/repos/stenpten/NanoSnip/releases/latest"
+	releasesURL   = "https://github.com/stenpten/NanoSnip/releases/"
+	latestPageURL = releasesURL + "latest"
+	sumsName      = "SHA256SUMS.txt"
 )
 
 type version struct {
@@ -197,12 +198,80 @@ func download(url string, assetDownload bool, dst io.Writer, limit int64) error 
 	return nil
 }
 
+func parseRedirectRelease(location, current string) (*release, error) {
+	prefix := releasesURL + "tag/"
+	if !strings.HasPrefix(location, prefix) {
+		return nil, errRelease
+	}
+	tag := strings.TrimPrefix(location, prefix)
+	if tag == "" || strings.ContainsAny(tag, "/?#") {
+		return nil, errRelease
+	}
+	latest, ok := parseVersion(tag)
+	local, valid := parseVersion(current)
+	if !ok || !valid {
+		return nil, errRelease
+	}
+	if latest.compare(local) <= 0 {
+		return nil, nil
+	}
+	number := strings.TrimPrefix(tag, "v")
+	zipName := "NanoSnip-v" + number + "-win-x64.zip"
+	return &release{
+		Tag:  tag,
+		Page: prefix + tag,
+		zip:  asset{Name: zipName, URL: releasesURL + "download/" + tag + "/" + zipName},
+		sums: asset{Name: sumsName, URL: releasesURL + "download/" + tag + "/" + sumsName},
+	}, nil
+}
+
+// Check the public releases/latest redirect via HEAD to avoid GitHub REST API's
+// 60 req/hr per-IP anonymous rate limit (common behind shared proxies/VPNs).
+func checkUpdateViaRedirect(pageURL, current string) (*release, error) {
+	client := http.Client{
+		Timeout:   5 * time.Second,
+		Transport: &http.Transport{DisableKeepAlives: true},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	defer client.CloseIdleConnections()
+	req, err := http.NewRequest(http.MethodHead, pageURL, nil)
+	if err != nil || req.URL.User != nil {
+		return nil, errRelease
+	}
+	req.Header.Set("User-Agent", "NanoSnip/"+appVersion)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, errNetwork
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusMovedPermanently || resp.StatusCode == http.StatusFound ||
+		resp.StatusCode == http.StatusSeeOther || resp.StatusCode == http.StatusTemporaryRedirect ||
+		resp.StatusCode == http.StatusPermanentRedirect {
+		return parseRedirectRelease(resp.Header.Get("Location"), current)
+	}
+	return nil, fmt.Errorf("GitHub 返回 HTTP %d，请稍后重试。", resp.StatusCode)
+}
+
 func checkUpdate(url, current string) (*release, error) {
 	var body bytes.Buffer
 	if err := download(url, false, &body, 1<<20); err != nil {
 		return nil, err
 	}
 	return parseRelease(body.Bytes(), current)
+}
+
+func checkLatest(apiURL, pageURL, current string) (*release, error) {
+	r, err := checkUpdateViaRedirect(pageURL, current)
+	if err == nil {
+		return r, nil
+	}
+	r2, err2 := checkUpdate(apiURL, current)
+	if err2 == nil {
+		return r2, nil
+	}
+	return nil, err
 }
 
 func updateReply(r *release, err error) string {
@@ -232,7 +301,7 @@ func (t *tray) beginCheck(notify bool, reply chan string) {
 	}
 	t.checking = true
 	go func() {
-		r, err := checkUpdate(latestURL, appVersion)
+		r, err := checkLatest(latestURL, latestPageURL, appVersion)
 		t.checked <- updateResult{r, err}
 		post.Call(t.window, checkMessage, 0, 0)
 	}()

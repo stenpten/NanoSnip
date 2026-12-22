@@ -110,6 +110,49 @@ func TestCheckUpdate(t *testing.T) {
 	}
 }
 
+func TestCheckUpdateRedirect(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/latest-ok":
+			if req.Method != http.MethodHead {
+				t.Errorf("expected HEAD, got %s", req.Method)
+			}
+			w.Header().Set("Location", releasesURL+"tag/v1.4.0")
+			w.WriteHeader(http.StatusFound)
+		case "/latest-bad":
+			w.Header().Set("Location", "https://evil.invalid/releases/tag/v1.4.0")
+			w.WriteHeader(http.StatusFound)
+		case "/api-rate-limited":
+			w.WriteHeader(http.StatusForbidden)
+		case "/api-ok":
+			fmt.Fprint(w, releaseJSON)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	// Succeeds via redirect even when GitHub REST API returns 403 rate limit
+	r, err := checkLatest(server.URL+"/api-rate-limited", server.URL+"/latest-ok", "1.3.0")
+	if err != nil || r == nil || r.Tag != "v1.4.0" || r.zip.Name != "NanoSnip-v1.4.0-win-x64.zip" || r.sums.Name != sumsName {
+		t.Fatal("redirect update failed:", r, err)
+	}
+	// Already up to date
+	r, err = checkLatest(server.URL+"/api-rate-limited", server.URL+"/latest-ok", "1.4.0")
+	if err != nil || r != nil {
+		t.Fatal("expected latest:", r, err)
+	}
+	// Rejects untrusted redirect host
+	if _, err = checkUpdateViaRedirect(server.URL+"/latest-bad", "1.3.0"); err != errRelease {
+		t.Fatal("expected errRelease for untrusted redirect:", err)
+	}
+	// Falls back to API when redirect fails
+	r, err = checkLatest(server.URL+"/api-ok", server.URL+"/missing", "1.2.0")
+	if err != nil || r == nil || r.Tag != "v1.3.0" {
+		t.Fatal("fallback to API failed:", r, err)
+	}
+}
+
 func TestUpdatesOptIn(t *testing.T) {
 	old := configPath
 	defer func() { configPath = old }()
