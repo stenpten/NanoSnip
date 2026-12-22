@@ -86,8 +86,8 @@ lipo -archs dist/NanoSnip.app/Contents/MacOS/NanoSnip
 unzip -t dist/NanoSnip-macos.zip
 ```
 
-仓库的 [macOS CI](../.github/workflows/macos.yml) 在 macOS 15 上运行测试并构建通用版。发布前还需在真实桌面检查以下场景。
+[macOS CI 配置示例](./ci-macos.yml) 使用 macOS 15 运行测试并构建通用版。发布前还需在真实桌面检查以下场景。
 
 1. 分别在 macOS 13 和 14+ 上验证拒绝权限、重新授权、混合缩放横竖屏、负屏幕坐标、移动显示器与屏幕边缘取色。用已知尺寸和颜色的测试图核对导出像素。
 2. 测试已占用的组合、保存失败后原快捷键、中文输入法、登录项批准、剪贴板两种类型和 JPEG 保存。快速连续画折返笔迹后立即复制，确认遮罩完整。
-3. 用 Instruments 的 Allocations、Leaks 和 Core Animation 分别记录冷启动空闲、首次截图、长笔迹、连续取消 50 次及退出会话后的数据。观察 CaptureSession、Canvas、效果位图和面板是否随次数积累。使用同一机器和屏幕配置记录延迟分位数与常驻内存。Windows 的 2.1 MB 测量值不适用于 macOS。
+3. 用 Instruments 的 Allocations、Leaks 和 Core Animation 分别记录冷启动空闲、首次截图、长笔迹、连续取消 50 次及退出会话后的数据。观察 CaptureSession、Canvas、效果位图和面板是否随次数积累。使用同一机器和屏幕配置记录延迟分位数与常驻内存。Windows 的 2.6 MB 测量值不适用于 macOS。
