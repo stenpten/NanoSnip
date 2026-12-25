@@ -1,0 +1,45 @@
+name: NanoSnip macOS
+
+on:
+  push:
+    paths:
+      - 'macos/**'
+      - '.github/workflows/macos.yml'
+  pull_request:
+    paths:
+      - 'macos/**'
+      - '.github/workflows/macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain info
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Run Swift tests
+        run: swift test -Xswiftc -strict-concurrency=complete
+      - name: Build universal app bundle
+        run: bash build-app.sh universal
+      - name: Verify bundle & checksums
+        run: |
+          codesign --verify --strict dist/NanoSnip.app
+          lipo -archs dist/NanoSnip.app/Contents/MacOS/NanoSnip
+          unzip -t dist/NanoSnip-macos.zip
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NanoSnip-macos
+          path: |
+            macos/dist/NanoSnip-macos.zip
+            macos/dist/SHA256SUMS.txt
+          if-no-files-found: error
