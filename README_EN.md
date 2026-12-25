@@ -43,13 +43,9 @@
 
 Press `Ctrl + Shift + A`, drag to select, then press `Enter` to copy. To keep a file too, right-click the tray icon and open Preferences → Screenshot saving (偏好设置 → 截图保存). Enable auto-save, choose a folder and select PNG or JPG.
 
-**macOS 13+** · With Xcode 15+ installed, run this from the repository root
+**macOS 13+ (Apple Silicon & Intel)** · Download `NanoSnip-v1.4.0-macos-universal.zip` (~1.3 MB) from [GitHub Releases](https://github.com/stenpten/NanoSnip/releases), extract, and move `NanoSnip.app` to Applications. Since the release uses ad-hoc signing (not notarized), right-click → Open or run `xattr -cr /Applications/NanoSnip.app` on first launch.
 
-```bash
-cd macos && bash build-app.sh universal && open dist/NanoSnip.app
-```
-
-Press `⌘ ⇧ A` to capture. Allow Screen Recording when prompted. [macOS guide (Chinese)](./macos/README.md)
+Press `⌘ ⇧ A` to capture and grant Screen Recording permission when prompted. [macOS guide & source build (Chinese)](./macos/README.md)
 
 <br />
 

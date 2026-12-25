@@ -43,13 +43,9 @@
 
 按 `Ctrl + Shift + A` 框选，按 `Enter` 复制。需要留档时，右键托盘图标，在「偏好设置 → 截图保存」中开启自动保存，选择目录和 PNG 或 JPG 格式。
 
-**macOS 13+** · 在装有 Xcode 15+ 的 Mac 上，从仓库根目录运行
+**macOS 13+（Apple Silicon / Intel）** · 从 [GitHub Releases](https://github.com/stenpten/NanoSnip/releases) 下载 `NanoSnip-v1.4.0-macos-universal.zip`（约 1.3 MB），解压后拖入「应用程序」。首次打开若提示未公证，右键应用选「打开」或运行 `xattr -cr /Applications/NanoSnip.app`。
 
-```bash
-cd macos && bash build-app.sh universal && open dist/NanoSnip.app
-```
-
-按 `⌘ ⇧ A` 截图，首次使用请允许屏幕录制。[macOS 使用说明](./macos/README.md)
+按 `⌘ ⇧ A` 截图，首次使用请允许屏幕录制。[macOS 使用说明与源码构建](./macos/README.md)
 
 <br />
 
