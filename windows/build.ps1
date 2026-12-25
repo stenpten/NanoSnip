@@ -2,7 +2,7 @@
 param(
     [Alias('OutDir', 'Output')]
     [string]$OutputDir,
-    [string]$Version = '1.3.0',
+    [string]$Version = '1.4.0',
     [switch]$Package,
     [switch]$Test,
     [switch]$Offline,
@@ -14,7 +14,7 @@ $number = '(?:0|[1-9][0-9]*)'
 $pre = "(?:$number|[0-9]*[A-Za-z-][A-Za-z0-9-]*)"
 $meta = '[A-Za-z0-9-]+'
 if ($Version -cnotmatch "^$number\.$number\.$number(?:-$pre(?:\.$pre)*)?(?:\+$meta(?:\.$meta)*)?\z") {
-    throw 'Use a SemVer version without the v prefix, e.g. 1.3.0 or 1.3.0-rc.1.'
+    throw 'Use a SemVer version without the v prefix, e.g. 1.4.0 or 1.4.0-rc.1.'
 }
 if (-not $OutputDir) { $OutputDir = Join-Path $PSScriptRoot 'dist' }
 $OutputDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir)

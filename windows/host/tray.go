@@ -23,20 +23,36 @@ const (
 )
 
 var (
-	notify           = syscall.NewLazyDLL("shell32.dll").NewProc("Shell_NotifyIconW")
-	createIcon       = user.NewProc("CreateIconIndirect")
-	destroyIcon      = user.NewProc("DestroyIcon")
-	createBitmap     = gdi.NewProc("CreateBitmap")
-	createMenu       = user.NewProc("CreatePopupMenu")
-	appendMenu       = user.NewProc("AppendMenuW")
-	trackMenu        = user.NewProc("TrackPopupMenuEx")
-	destroyMenu      = user.NewProc("DestroyMenu")
-	getCursor        = user.NewProc("GetCursorPos")
-	foreground       = user.NewProc("SetForegroundWindow")
-	post             = user.NewProc("PostMessageW")
-	registerHotkey   = user.NewProc("RegisterHotKey")
-	unregisterHotkey = user.NewProc("UnregisterHotKey")
+	shell                  = syscall.NewLazyDLL("shell32.dll")
+	notify                 = shell.NewProc("Shell_NotifyIconW")
+	queryNotificationState = shell.NewProc("SHQueryUserNotificationState")
+	createIcon             = user.NewProc("CreateIconIndirect")
+	destroyIcon            = user.NewProc("DestroyIcon")
+	createBitmap           = gdi.NewProc("CreateBitmap")
+	createMenu             = user.NewProc("CreatePopupMenu")
+	appendMenu             = user.NewProc("AppendMenuW")
+	trackMenu              = user.NewProc("TrackPopupMenuEx")
+	destroyMenu            = user.NewProc("DestroyMenu")
+	getCursor              = user.NewProc("GetCursorPos")
+	foreground             = user.NewProc("SetForegroundWindow")
+	post                   = user.NewProc("PostMessageW")
+	registerHotkey         = user.NewProc("RegisterHotKey")
+	unregisterHotkey       = user.NewProc("UnregisterHotKey")
 )
+
+type tray struct {
+	window, icon, hotkey              uintptr
+	config                            settings
+	busy, paused                      bool
+	editor                            editor
+	results                           chan result
+	settingsCalls                     chan settingsCall
+	available                         *release
+	checking, notifyCheck, installing bool
+	checkReply                        chan string
+	checked                           chan updateResult
+	installDone                       chan error
+}
 
 type iconInfo struct {
 	icon, x, y  uint32
@@ -101,10 +117,17 @@ func (t *tray) data() notifyData {
 	return notifyData{size: uint32(unsafe.Sizeof(notifyData{})), window: t.window, id: 1, callback: trayMessage, icon: t.icon}
 }
 
+func (t *tray) tooltip() string {
+	if t.paused {
+		return "NanoSnip（快捷键已暂停）"
+	}
+	return "NanoSnip"
+}
+
 func (t *tray) add() bool {
 	n := t.data()
 	n.flags = 7
-	put(n.tip[:], "NanoSnip")
+	put(n.tip[:], t.tooltip())
 	ok, _, _ := notify.Call(0, uintptr(unsafe.Pointer(&n)))
 	return ok != 0
 }
@@ -130,6 +153,31 @@ func (t *tray) dispose() {
 	destroyIcon.Call(t.icon)
 }
 
+func (t *tray) togglePause() {
+	if !t.paused {
+		if t.hotkey != 0 {
+			if ok, _, _ := unregisterHotkey.Call(t.window, t.hotkey); ok == 0 {
+				t.balloon("无法暂停快捷键，请重试。", true)
+				return
+			}
+			t.hotkey = 0
+		}
+		t.paused = true
+	} else {
+		t.paused = false
+		if err := t.apply(t.config); err != nil {
+			t.balloon(err.Error(), true)
+		}
+	}
+	n := t.data()
+	n.flags = 4 // NIF_TIP
+	put(n.tip[:], t.tooltip())
+	notify.Call(1, uintptr(unsafe.Pointer(&n))) // NIM_MODIFY
+	if t.paused {
+		t.balloon("已暂停全局快捷键（游戏模式），右键托盘可随时恢复。", false)
+	}
+}
+
 func (t *tray) menu() {
 	menu, _, _ := createMenu.Call()
 	if menu == 0 {
@@ -139,7 +187,7 @@ func (t *tray) menu() {
 	add := func(id, flags uintptr, title string) {
 		appendMenu.Call(menu, flags, id, uintptr(unsafe.Pointer(wide(title))))
 	}
-	var check, disabled uintptr
+	var check, pauseCheck, disabled uintptr
 	if t.config.AutoStart {
 		check = 8
 	}
@@ -147,10 +195,14 @@ func (t *tray) menu() {
 		disabled = 1
 	}
 	label := t.config.label()
-	if t.hotkey == 0 {
+	if t.paused {
+		label = "已暂停（游戏模式）"
+		pauseCheck = 8
+	} else if t.hotkey == 0 {
 		label += "（冲突）"
 	}
 	add(1, disabled, "截图\t"+label)
+	add(6, pauseCheck|disabled, "暂停快捷键（游戏模式）")
 	add(2, disabled, "偏好设置")
 	add(3, check|disabled, "开机自动启动")
 	offer := t.available
@@ -180,6 +232,8 @@ func (t *tray) menu() {
 		t.request(false)
 	case 2:
 		t.request(true)
+	case 6:
+		t.togglePause()
 	case 3:
 		if t.busy {
 			return
@@ -269,11 +323,20 @@ func (t *tray) handleSettings(command string) string {
 			return "Error 无法重新读取设置。"
 		}
 		t.config.CheckUpdatesOnStartup = s.CheckUpdatesOnStartup
+		t.config.SuppressInFullscreen = s.SuppressInFullscreen
 		return "OK"
 	}
 	fields := strings.Fields(command)
 	// A base64 UTF-8 path keeps spaces and non-ASCII characters in one pipe field.
-	// Older editors omit both capture fields.
+	// Older editors omit the trailing DND flag and/or the capture fields.
+	next := t.config
+	if len(fields) == 9 && fields[0] == "ApplySettings" {
+		if fields[8] != "0" && fields[8] != "1" {
+			return "Error 无效的免打扰设置。"
+		}
+		next.SuppressInFullscreen = fields[8] == "1"
+		fields = fields[:8]
+	}
 	var capture *captureSettings
 	if len(fields) == 8 && fields[0] == "ApplySettings" {
 		dir, err := base64.StdEncoding.DecodeString(fields[7])
@@ -295,7 +358,7 @@ func (t *tray) handleSettings(command string) string {
 	if errMods != nil || errKey != nil {
 		return "Error 无效的快捷键。"
 	}
-	next := settings{HotkeyModifiers: mods, HotkeyKey: key}
+	next.HotkeyModifiers, next.HotkeyKey = mods, key
 	id, err := t.reserve(next)
 	if errors.Is(err, errConflict) {
 		return "Conflict"
@@ -303,23 +366,36 @@ func (t *tray) handleSettings(command string) string {
 	if err != nil {
 		return "Error " + err.Error()
 	}
-	// A probe or failed write must release only the new reservation.
-	defer func() {
+	// Paused shortcuts are probes too. Release them before any file or registry I/O.
+	if check || t.paused {
 		if id != t.hotkey {
+			if ok, _, _ := unregisterHotkey.Call(t.window, id); ok == 0 {
+				return "Error 无法释放临时快捷键，请重试。"
+			}
+		}
+		if check {
+			return "OK"
+		}
+		id = 0
+	}
+	// A failed write must release only the new reservation.
+	defer func() {
+		if id != 0 && id != t.hotkey {
 			unregisterHotkey.Call(t.window, id)
 		}
 	}()
-	if !check {
-		next.AutoStart = fields[3] == "1"
-		next.DefaultSaveFormat = fields[4]
-		next.CheckUpdatesOnStartup = t.config.CheckUpdatesOnStartup
-		if len(fields) == 6 {
-			next.CheckUpdatesOnStartup = fields[5] == "1"
-		}
-		if err = t.persist(next, capture); err != nil {
-			return "Error " + err.Error()
-		}
-		t.activate(next, id)
+	next.AutoStart = fields[3] == "1"
+	next.DefaultSaveFormat = fields[4]
+	if len(fields) == 6 {
+		next.CheckUpdatesOnStartup = fields[5] == "1"
+	}
+	if err = t.persist(next, capture); err != nil {
+		return "Error " + err.Error()
+	}
+	t.activate(next, id)
+	if t.paused {
+		t.balloon("设置已保存，快捷键仍处于暂停状态（游戏模式）。", false)
+	} else {
 		t.balloon("设置已保存，按 "+next.label()+" 截图。", false)
 	}
 	return "OK"

@@ -182,16 +182,18 @@ public struct ExportJob: Sendable {
 
     public func encode(_ format: SaveFormat?) throws -> [Data] {
         let image = try render()
-        let types: [UTType] = format.map { [$0 == .png ? UTType.png : UTType.jpeg] } ?? [.png, .tiff]
-        return try types.map { type in
-            try Task.checkCancellation()
-            guard let bytes = CFDataCreateMutable(nil, 0),
-                  let dest = CGImageDestinationCreateWithData(bytes, type.identifier as CFString, 1, nil)
-            else { throw RasterError.encoding }
-            let options = [kCGImageDestinationLossyCompressionQuality: 0.94] as CFDictionary
-            CGImageDestinationAddImage(dest, image, type == .jpeg ? options : nil)
-            guard CGImageDestinationFinalize(dest) else { throw RasterError.encoding }
-            return bytes as Data
-        }
+        if let format { return [try Self.encode(image, as: format == .png ? .png : .jpeg)] }
+        return try [Self.encode(image, as: .png), Self.encode(image, as: .tiff)]
+    }
+
+    static func encode(_ image: CGImage, as type: UTType) throws -> Data {
+        try Task.checkCancellation()
+        guard let bytes = CFDataCreateMutable(nil, 0),
+              let dest = CGImageDestinationCreateWithData(bytes, type.identifier as CFString, 1, nil)
+        else { throw RasterError.encoding }
+        let options = [kCGImageDestinationLossyCompressionQuality: 0.94] as CFDictionary
+        CGImageDestinationAddImage(dest, image, type == .jpeg ? options : nil)
+        guard CGImageDestinationFinalize(dest) else { throw RasterError.encoding }
+        return bytes as Data
     }
 }

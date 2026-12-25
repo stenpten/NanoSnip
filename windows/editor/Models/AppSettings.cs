@@ -9,6 +9,7 @@ public sealed class AppSettings
     public bool AutoStart { get; set; } = false;
     public bool CheckUpdatesOnStartup { get; set; } = false;
     public bool AutoSaveCapture { get; set; } = false;
+    public bool SuppressInFullscreen { get; set; } = true;
     public string LastSaveDirectory { get; set; } = DefaultDirectory;
     internal static string DefaultDirectory => Environment.GetFolderPath(
         Environment.SpecialFolder.MyPictures, Environment.SpecialFolderOption.DoNotVerify);

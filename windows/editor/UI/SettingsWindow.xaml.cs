@@ -49,6 +49,7 @@ public partial class SettingsWindow : Window
 
         AutoStartCheck.IsChecked = settings.AutoStart;
         AutoSaveCheck.IsChecked = settings.AutoSaveCapture;
+        SuppressInFullscreenCheck.IsChecked = settings.SuppressInFullscreen;
         SaveDirectoryBox.Text = settings.LastSaveDirectory;
         StartupUpdateCheck.IsChecked = settings.CheckUpdatesOnStartup;
         var assembly = typeof(SettingsWindow).Assembly;
@@ -289,7 +290,8 @@ public partial class SettingsWindow : Window
         var updates = StartupUpdateCheck.IsChecked == true ? 1 : 0;
         var autoSave = AutoSaveCheck.IsChecked == true ? 1 : 0;
         var directory = Convert.ToBase64String(Encoding.UTF8.GetBytes(SaveDirectoryBox.Text));
-        var reply = await RequestAsync($"ApplySettings {_selection.Arguments} {auto} {format} {updates} {autoSave} {directory}");
+        var suppress = SuppressInFullscreenCheck.IsChecked == true ? 1 : 0;
+        var reply = await RequestAsync($"ApplySettings {_selection.Arguments} {auto} {format} {updates} {autoSave} {directory} {suppress}");
         _saving = false;
         if (reply == "OK") DialogResult = true;
         else

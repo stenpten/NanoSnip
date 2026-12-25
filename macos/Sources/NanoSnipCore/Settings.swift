@@ -59,6 +59,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var shortcut = Shortcut.presets[0]
     public var format = SaveFormat.png
     public var directory: URL?
+    public var autoSaveCapture = false
+    public var suppressInFullscreen = true
     public var checkUpdatesOnStartup = false
     public init() {}
 
@@ -67,7 +69,29 @@ public struct Settings: Codable, Equatable, Sendable {
         shortcut = try values.decode(Shortcut.self, forKey: .shortcut)
         format = try values.decode(SaveFormat.self, forKey: .format)
         directory = try values.decodeIfPresent(URL.self, forKey: .directory)
+        autoSaveCapture = try values.decodeIfPresent(Bool.self, forKey: .autoSaveCapture) ?? false
+        suppressInFullscreen = try values.decodeIfPresent(Bool.self, forKey: .suppressInFullscreen) ?? true
         checkUpdatesOnStartup = try values.decodeIfPresent(Bool.self, forKey: .checkUpdatesOnStartup) ?? false
+    }
+
+    public var resolvedDirectory: URL {
+        directory ?? FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures", isDirectory: true)
+    }
+
+    public static func makeAutoSaveURL(in directory: URL, format: SaveFormat, now: Date = Date(),
+                                       exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd_HHmmss"
+        let stem = "NanoSnip_" + formatter.string(from: now)
+        var number = 0
+        while true {
+            let suffix = number == 0 ? "" : "-\(number)"
+            let url = directory.appendingPathComponent(stem + suffix + "." + format.rawValue)
+            if !exists(url) { return url }
+            number += 1
+        }
     }
 
     private enum Invalid: Error { case shortcut }

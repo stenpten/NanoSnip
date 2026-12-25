@@ -6,7 +6,7 @@ import NanoSnipCore
 // Intercept physical keys before menu equivalents or the input method.
 @MainActor
 private final class RecordingWindow: NSWindow {
-    var consume: ((NSEvent) -> Bool)?
+    var consume: (@MainActor (NSEvent) -> Bool)?
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if consume?(event) == true { return true }
         return super.performKeyEquivalent(with: event)
@@ -22,7 +22,7 @@ final class Preferences: NSWindowController, NSWindowDelegate {
     private let updater: Updater
     private let startupUpdates = NSButton(checkboxWithTitle: "启动时检查新版本（仅请求 GitHub Releases，默认关闭）",
                                           target: nil, action: nil)
-    private let onClose: () -> Void
+    private let onClose: @MainActor () -> Void
     private var model = Settings.load()
     private var recording = false
     private let record = NSButton()
@@ -30,15 +30,18 @@ final class Preferences: NSWindowController, NSWindowDelegate {
     private var checks: [NSButton] = []
     private var presets: [NSButton] = []
     private let login = NSButton(checkboxWithTitle: "登录时自动启动 NanoSnip", target: nil, action: nil)
+    private let suppress = NSButton(checkboxWithTitle: "全屏应用或游戏时屏蔽快捷键截屏（免打扰）", target: nil, action: nil)
+    private let autoSave = NSButton(checkboxWithTitle: "完成截图时自动保存到本地", target: nil, action: nil)
+    private let directory = NSTextField(labelWithString: "")
     private let format = NSPopUpButton(frame: .zero, pullsDown: false)
     private let message = NSTextField(wrappingLabelWithString: "")
     private let save = NSButton()
 
-    init(hotKey: GlobalHotKey, updater: Updater, onClose: @escaping () -> Void) {
+    init(hotKey: GlobalHotKey, updater: Updater, onClose: @escaping @MainActor () -> Void) {
         self.hotKey = hotKey
         self.updater = updater
         self.onClose = onClose
-        let panel = RecordingWindow(contentRect: NSRect(x: 0, y: 0, width: 454, height: 460),
+        let panel = RecordingWindow(contentRect: NSRect(x: 0, y: 0, width: 454, height: 594),
                                     styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init(window: panel)
         panel.title = "NanoSnip · 偏好设置"
@@ -47,43 +50,63 @@ final class Preferences: NSWindowController, NSWindowDelegate {
         panel.consume = { [weak self] in self?.handle($0) ?? false }
         panel.center()
         guard let content = panel.contentView else { return }
-        func place(_ view: NSView, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat = 30) {
+        @MainActor func place(_ view: NSView, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat = 30) {
             view.frame = NSRect(x: x, y: y, width: w, height: h)
             content.addSubview(view)
         }
-        func label(_ title: String, _ y: CGFloat) {
+        @MainActor func label(_ title: String, _ y: CGFloat) {
             let field = NSTextField(labelWithString: title)
             field.font = .systemFont(ofSize: 13, weight: .semibold)
             place(field, 24, y, 125, 22)
         }
-        label("全局截图快捷键", 411)
+        @MainActor func divider(_ y: CGFloat) {
+            let line = NSBox()
+            line.boxType = .separator
+            place(line, 24, y, 406, 1)
+        }
+        label("全局截图快捷键", 545)
         record.bezelStyle = .rounded
         record.target = self
         record.action = #selector(begin)
-        place(record, 149, 407, 280)
+        place(record, 149, 541, 280)
         for (i, pair) in Modifiers.labels.enumerated() {
             let check = NSButton(checkboxWithTitle: pair.1, target: self, action: #selector(selectKey))
             checks.append(check)
-            place(check, 26 + CGFloat(i) * 70, 362, 63)
+            place(check, 26 + CGFloat(i) * 70, 501, 63)
         }
         keys.addItems(withTitles: Shortcut.keys.map { $0.0 })
         keys.target = self
         keys.action = #selector(selectKey)
-        place(keys, 307, 362, 122)
+        place(keys, 307, 501, 122)
         for (i, key) in Shortcut.presets.enumerated() {
             let button = NSButton(title: key.display, target: self, action: #selector(preset(_:)))
             button.setButtonType(.pushOnPushOff)
             button.tag = i
             presets.append(button)
-            place(button, 22 + CGFloat(i) * 103, 319, 99)
+            place(button, 22 + CGFloat(i) * 103, 461, 99)
         }
-        let divider = NSBox()
-        divider.boxType = .separator
-        place(divider, 24, 300, 406, 1)
-        label("默认文件格式", 255)
+        suppress.state = model.suppressInFullscreen ? .on : .off
+        place(suppress, 24, 425, 406)
+        divider(412)
+
+        label("截图保存", 374)
+        autoSave.state = model.autoSaveCapture ? .on : .off
+        place(autoSave, 24, 340, 406)
+        directory.lineBreakMode = .byTruncatingMiddle
+        directory.textColor = .secondaryLabelColor
+        directory.isSelectable = true
+        showDirectory()
+        place(directory, 24, 306, 228, 22)
+        let choose = NSButton(title: "选择目录…", target: self, action: #selector(chooseDirectory))
+        place(choose, 258, 302, 103)
+        let open = NSButton(title: "打开", target: self, action: #selector(openDirectory))
+        place(open, 365, 302, 64)
+        label("默认保存格式", 268)
         format.addItems(withTitles: ["PNG", "JPG"])
         format.selectItem(at: model.format == .png ? 0 : 1)
-        place(format, 307, 253, 122)
+        place(format, 307, 264, 122)
+        divider(251)
+
         let status = SMAppService.mainApp.status
         login.state = status == .enabled || status == .requiresApproval ? .on : .off
         place(login, 24, 207, 245)
@@ -114,6 +137,30 @@ final class Preferences: NSWindowController, NSWindowDelegate {
         if recording { sync() }
     }
     func showError(_ text: String) { message.stringValue = text }
+    private func showDirectory() {
+        directory.stringValue = model.resolvedDirectory.path
+        directory.toolTip = directory.stringValue
+    }
+    @objc private func chooseDirectory() {
+        guard let window else { return }
+        let picker = NSOpenPanel()
+        picker.canChooseDirectories = true
+        picker.canChooseFiles = false
+        picker.canCreateDirectories = true
+        picker.directoryURL = model.resolvedDirectory
+        picker.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let url = picker.url, let self else { return }
+            self.model.directory = url
+            self.showDirectory()
+        }
+    }
+    @objc private func openDirectory() {
+        let url = model.resolvedDirectory
+        do {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            if !NSWorkspace.shared.open(url) { showError("无法打开截图保存目录。") }
+        } catch { showError(error.localizedDescription) }
+    }
     @objc private func manageLogin() { SMAppService.openSystemSettingsLoginItems() }
     @objc private func checkUpdate() { updater.check(manual: true) }
     @objc private func cancelChanges() { window?.close() }
@@ -188,6 +235,8 @@ final class Preferences: NSWindowController, NSWindowDelegate {
     @objc private func persist() {
         guard !recording else { return }
         model.format = format.indexOfSelectedItem == 0 ? .png : .jpg
+        model.autoSaveCapture = autoSave.state == .on
+        model.suppressInFullscreen = suppress.state == .on
         model.checkUpdatesOnStartup = startupUpdates.state == .on
         do {
             try hotKey.change(to: model.shortcut) {

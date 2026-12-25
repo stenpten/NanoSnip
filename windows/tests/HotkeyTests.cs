@@ -89,7 +89,7 @@ internal static partial class Program
         var window = new SettingsWindow(new AppSettings(), cmd =>
         {
             commands.Add(cmd);
-            return Task.FromResult(cmd == "ApplySettings 6 44 1 jpg 1" + suffix ? "Conflict" : "OK");
+            return Task.FromResult(cmd == "ApplySettings 6 44 1 jpg 1" + suffix + " 1" ? "Conflict" : "OK");
         }) { ShowInTaskbar = false, Opacity = 0 };
         // Exercise the real modal window and its click handlers without sending OS input.
         Exception? failure = null;
@@ -108,6 +108,7 @@ internal static partial class Program
                 Check(window.AutoSaveCheck.IsChecked == false && window.SaveDirectoryBox.IsReadOnly &&
                       window.SaveDirectoryBox.Text == AppSettings.DefaultDirectory, "initial capture settings");
                 window.AutoSaveCheck.IsChecked = true;
+                Check(window.SuppressInFullscreenCheck.IsChecked == true, "fullscreen DND default");
                 window.SaveDirectoryBox.Text = directory;
                 window.AutoStartCheck.IsChecked = true;
                 window.StartupUpdateCheck.IsChecked = true;
@@ -117,6 +118,7 @@ internal static partial class Program
                     window.HotkeyStatusText.Text == "快捷键 Ctrl + Shift + A 已被其他软件占用，请换一个组合键",
                     "conflict closed dialog or missing feedback");
                 window.RecordKey(Key.F1, ModifierKeys.None);
+                window.SuppressInFullscreenCheck.IsChecked = false;
                 Click(window.SaveButton);
                 Check(!window.IsVisible, "acknowledged save left dialog open");
             }
@@ -124,8 +126,8 @@ internal static partial class Program
         };
         bool? saved = window.ShowDialog();
         if (failure != null) throw failure;
-        Check(saved == true && commands.SequenceEqual(new[] { "CheckHotkey 6 44", "ApplySettings 6 44 1 jpg 1" + suffix,
-            "CheckHotkey 0 90", "ApplySettings 0 90 1 jpg 1" + suffix }), "save protocol");
+        Check(saved == true && commands.SequenceEqual(new[] { "CheckHotkey 6 44", "ApplySettings 6 44 1 jpg 1" + suffix + " 1",
+            "CheckHotkey 0 90", "ApplySettings 0 90 1 jpg 1" + suffix + " 0" }), "save protocol");
         Pass("modal conflict stays open, retry closes only on Host acknowledgement");
     }
 }

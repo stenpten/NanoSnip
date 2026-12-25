@@ -33,7 +33,7 @@ private enum Screens {
         return try await withThrowingTaskGroup(of: (CGDirectDisplayID, CGImage).self) { group in
             for display in displays {
                 let target = content?.displays.first { $0.displayID == display.id }
-                group.addTask {
+                group.addTask { @Sendable [display, target] in
                     try Task.checkCancellation()
                     let image: CGImage
                     if #available(macOS 14.0, *) {
@@ -73,11 +73,11 @@ private final class OverlayPanel: NSPanel {
 final class CaptureSession: NSObject {
     private var panels: [OverlayPanel] = []
     private var capture: Task<Void, Never>?
-    private var onClose: (() -> Void)?
+    private var onClose: (@MainActor () -> Void)?
     private weak var active: Canvas?
     private var saving = false
 
-    init(onClose: @escaping () -> Void) { self.onClose = onClose }
+    init(onClose: @escaping @MainActor () -> Void) { self.onClose = onClose }
 
     static func hasPermission() -> Bool {
         if CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() { return true }
@@ -94,12 +94,12 @@ final class CaptureSession: NSObject {
         return false
     }
 
-    func start() {
+    func start(windowBounds: [CGRect]? = nil) {
         NotificationCenter.default.addObserver(self, selector: #selector(displaysChanged(_:)),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         let screens = NSScreen.screens
         let displays = screens.compactMap { Display($0) }
-        capture = Task { [weak self] in
+        capture = Task { @MainActor [weak self] in
             do {
                 guard displays.count == screens.count, !displays.isEmpty else {
                     throw CaptureError.unavailable
@@ -108,7 +108,7 @@ final class CaptureSession: NSObject {
                 try Task.checkCancellation()
                 try autoreleasepool {
                     guard let self else { return }
-                    let windows = Self.visibleWindows()
+                    let windows = windowBounds ?? Self.visibleWindows().map(\.bounds)
                     for (screen, display) in zip(screens, displays) {
                         guard let image = frames[display.id] else { throw CaptureError.unavailable }
                         try self.show(screen, display.id, image, windows)
@@ -128,16 +128,23 @@ final class CaptureSession: NSObject {
         }
     }
 
-    private static func visibleWindows() -> [CGRect] {
+    struct VisibleWindow {
+        let bounds: CGRect
+        let ownerPID: Int32
+        let layer: Int
+    }
+
+    static func visibleWindows() -> [VisibleWindow] {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                               kCGNullWindowID) as? [[String: Any]] ?? []
         return list.compactMap { row in
-            guard row[kCGWindowLayer as String] as? Int == 0,
+            guard let layer = row[kCGWindowLayer as String] as? Int, layer == 0,
                   (row[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                   let bounds = row[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
                   rect.width > 1, rect.height > 1 else { return nil }
-            return rect
+            let owner = (row[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0
+            return VisibleWindow(bounds: rect, ownerPID: owner, layer: layer)
         }
     }
 

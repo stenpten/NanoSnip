@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 import UniformTypeIdentifiers
 import NanoSnipCore
 
@@ -13,7 +14,7 @@ extension Canvas {
             }
         }
         workers[tool] = task
-        Task { [weak self] in
+        Task { @MainActor [weak self] in
             let result = await task.result
             guard let self, self.session != nil else { return }
             if case .success(let image) = result { self.effects[tool] = image }
@@ -34,7 +35,7 @@ extension Canvas {
         panel.accessoryView = picker
         panel.allowedContentTypes = [settings.format == .png ? .png : .jpeg]
         panel.canCreateDirectories = true
-        panel.directoryURL = settings.directory
+        panel.directoryURL = settings.resolvedDirectory
         panel.nameFieldStringValue = "NanoSnip-\(Int(Date().timeIntervalSince1970)).\(settings.format.rawValue)"
         savePanel = panel
         session?.setSaving(true)
@@ -68,7 +69,7 @@ extension Canvas {
         let pending = workers.filter { required.contains($0.key) }
         let cached = effects.filter { required.contains($0.key) }
         palette.isHidden = true
-        exportTask = Task { [weak self, source] in
+        exportTask = Task { @MainActor [weak self, source] in
             do {
                 var ready = cached
                 for (tool, worker) in pending {
@@ -76,29 +77,36 @@ extension Canvas {
                 }
                 try Task.checkCancellation()
                 let job = ExportJob(source: source, area: area, items: items, effects: ready)
-                let encoding = Task.detached(priority: .userInitiated) {
-                    let data = try autoreleasepool { try job.encode(format) }
-                    try Task.checkCancellation()
-                    if let url { try data[0].write(to: url, options: .atomic) }
-                    return data
+                let settings = Settings.load()
+                let encoding = Task.detached(priority: .userInitiated) { () throws -> ClipboardCapture? in
+                    try autoreleasepool {
+                        guard let url else { return try ClipboardCapture(job: job, settings: settings) }
+                        let data = try job.encode(format ?? settings.format)
+                        try Task.checkCancellation()
+                        try data[0].write(to: url, options: .atomic)
+                        return nil
+                    }
                 }
                 self?.encoder = encoding
-                let data = try await encoding.value
+                let copy = try await encoding.value
                 try Task.checkCancellation()
                 guard let self, let session = self.session else { return }
                 if let url {
-                    var settings = Settings.load()
-                    settings.directory = url.deletingLastPathComponent()
-                    try? settings.save()
-                } else {
+                    var updated = settings
+                    updated.directory = url.deletingLastPathComponent()
+                    try? updated.save()
+                } else if let copy {
                     let item = NSPasteboardItem()
-                    guard item.setData(data[0], forType: .png), item.setData(data[1], forType: .tiff)
+                    guard item.setData(copy.png, forType: .png), item.setData(copy.tiff, forType: .tiff)
                     else { throw RasterError.encoding }
                     let board = NSPasteboard.general
                     board.clearContents()
                     guard board.writeObjects([item]) else { throw RasterError.encoding }
                 }
                 session.close()
+                if let file = copy?.file {
+                    Self.saveCopy(file, settings: settings)
+                }
             } catch {
                 guard !Task.isCancelled, let self, let session = self.session else { return }
                 self.encoder = nil
@@ -111,6 +119,25 @@ extension Canvas {
                 session.setSaving(false)
                 self.window?.makeKeyAndOrderFront(nil)
                 self.refresh()
+            }
+        }
+    }
+
+    // The session is already closed. Keep the optional write independent of the canvas
+    // and its cancellation, even when a removable drive is slow or unavailable.
+    private static func saveCopy(_ file: AutoSave, settings: Settings) {
+        let now = Date()
+        Task.detached(priority: .utility) {
+            do {
+                try autoreleasepool { _ = try file.write(in: settings.resolvedDirectory, now: now) }
+            } catch {
+                let detail = error.localizedDescription
+                await MainActor.run {
+                    let alert = NSAlert()
+                    alert.messageText = "截图已复制，自动保存失败"
+                    alert.informativeText = detail
+                    alert.runModal()
+                }
             }
         }
     }

@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-var appVersion = "1.3.0"
+var appVersion = "1.4.0"
 
 const (
 	latestURL     = "https://api.github.com/repos/stenpten/NanoSnip/releases/latest"

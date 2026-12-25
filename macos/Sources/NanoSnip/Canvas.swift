@@ -33,7 +33,7 @@ final class Canvas: NSView {
     var effects: Bitmaps = [:]
     var workers: [Tool: Task<CGImage, Error>] = [:]
     var exportTask: Task<Void, Never>?
-    var encoder: Task<[Data], Error>?
+    var encoder: Task<ClipboardCapture?, Error>?
     var savePanel: NSSavePanel?
     var busy: Bool { exportTask != nil || savePanel != nil }
 

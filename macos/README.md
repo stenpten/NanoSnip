@@ -1,6 +1,9 @@
-# NanoSnip for macOS
+# NanoSnip for macOS · v1.4.0
 
-原生菜单栏截屏与标注工具。最低系统为 macOS 13，使用 Swift 5.9、AppKit 和系统图形框架，无第三方运行时或 Swift 包依赖。界面使用简体中文。截图只在本机处理，复制不写截图文件。
+原生菜单栏截屏与标注工具。macOS 13+，Swift 5.9 与 AppKit，无第三方依赖。截图只在本机处理。
+
+- **全屏免打扰** 默认开启，仅在按下快捷键时检测。右键菜单栏选择「暂停快捷键（游戏模式）」可将按键交还游戏。单击剪刀图标仍可截屏。
+- **自动保存** 与 Windows 一致。打开「偏好设置 → 截图保存」，可在复制时另存 PNG 或 JPG。默认关闭，未选目录时保存到「图片」。
 
 ## 构建与启动
 
@@ -8,7 +11,7 @@
 
 ```bash
 cd macos
-swift test
+swift test -Xswiftc -strict-concurrency=complete
 bash build-app.sh
 open dist/NanoSnip.app
 ```
@@ -86,7 +89,7 @@ lipo -archs dist/NanoSnip.app/Contents/MacOS/NanoSnip
 unzip -t dist/NanoSnip-macos.zip
 ```
 
-[macOS CI 配置示例](./ci-macos.yml) 使用 macOS 15 运行测试并构建通用版。发布前还需在真实桌面检查以下场景。
+[macOS CI](../.github/workflows/macos.yml) 使用 macOS 15 运行测试并构建通用版。发布前还需在真实桌面检查以下场景。
 
 1. 分别在 macOS 13 和 14+ 上验证拒绝权限、重新授权、混合缩放横竖屏、负屏幕坐标、移动显示器与屏幕边缘取色。用已知尺寸和颜色的测试图核对导出像素。
 2. 测试已占用的组合、保存失败后原快捷键、中文输入法、登录项批准、剪贴板两种类型和 JPEG 保存。快速连续画折返笔迹后立即复制，确认遮罩完整。

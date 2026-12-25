@@ -11,23 +11,24 @@ internal static partial class Program
     private static void CaptureSettings()
     {
         var legacy = SettingsService.Deserialize("{\"HotkeyModifiers\":0,\"HotkeyKey\":90,\"ColorFormat\":\"RGB\"}");
-        Check(!legacy.AutoSaveCapture && legacy.LastSaveDirectory == AppSettings.DefaultDirectory &&
+        Check(legacy.SuppressInFullscreen && !legacy.AutoSaveCapture && legacy.LastSaveDirectory == AppSettings.DefaultDirectory &&
               legacy.DefaultSaveFormat == "png" && legacy.HotkeyKey == Key.F1 && legacy.ColorFormat == "RGB",
               "legacy Go settings defaults");
         var empty = SettingsService.Deserialize("{}");
         Check(empty.HotkeyModifiers == (ModifierKeys.Control | ModifierKeys.Shift) && empty.HotkeyKey == Key.A,
               "missing hotkey defaults");
         var settings = new AppSettings { AutoSaveCapture = true, LastSaveDirectory = @"D:\截图 目录\子目录",
-            DefaultSaveFormat = "jpg", AutoStart = true, ColorFormat = "RGB" };
+            DefaultSaveFormat = "jpg", AutoStart = true, ColorFormat = "RGB", SuppressInFullscreen = false };
         var json = SettingsService.Serialize(settings);
         var copy = SettingsService.Deserialize(json);
         Check(json.Contains("\"HotkeyKey\":44") && json.Contains("\"HotkeyModifiers\":6") &&
               json.Contains("\"AutoSaveCapture\":true") && copy.AutoSaveCapture &&
+              json.Contains("\"SuppressInFullscreen\":false") && !copy.SuppressInFullscreen &&
               copy.LastSaveDirectory == settings.LastSaveDirectory && copy.DefaultSaveFormat == "jpg" &&
               copy.AutoStart && copy.ColorFormat == "RGB", "numeric Go schema and missing directory round trip");
         var window = new SettingsWindow(copy, _ => Task.FromResult("OK"));
         Check(window.AutoSaveCheck.IsChecked == true && window.SaveDirectoryBox.Text == settings.LastSaveDirectory &&
-              window.FormatCombo.SelectedIndex == 1, "reopen save preferences");
+              window.FormatCombo.SelectedIndex == 1 && window.SuppressInFullscreenCheck.IsChecked == false, "reopen save preferences");
         window.Close();
         Pass("legacy defaults, numeric JSON schema, custom path and preferences round trip");
 

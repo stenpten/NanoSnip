@@ -13,7 +13,7 @@ private final class ReleaseDelegate: NSObject, URLSessionTaskDelegate {
 
 @MainActor
 final class Updater {
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0"
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.4.0"
     private var available: UpdateChecker.Release?
     private var checking = false
     private var manual = false

@@ -23,14 +23,16 @@ final class GlobalHotKey {
     private var current: Shortcut?
     private var counter: UInt32 = 0
     private var activeID: UInt32 = 0
+    private(set) var paused = false
 
     enum Failure: LocalizedError {
-        case invalid, conflict(OSStatus), handler
+        case invalid, conflict(OSStatus), handler, unregister
         var errorDescription: String? {
             switch self {
             case .invalid: return "请选择 ⌘、⌥ 或 ⌃ 搭配主键，或单独使用 F1–F20。"
             case .conflict(let status): return "快捷键已被占用或系统不允许注册（\(status)），请换一个组合。"
             case .handler: return "无法安装全局快捷键处理程序。"
+            case .unregister: return "无法释放快捷键，请重试。"
             }
         }
     }
@@ -42,6 +44,18 @@ final class GlobalHotKey {
                                   &handler) == noErr else { throw Failure.handler }
     }
     func matches(_ id: UInt32) -> Bool { active != nil && id == activeID }
+
+    func suspend() throws {
+        if let active, UnregisterEventHotKey(active) != noErr { throw Failure.unregister }
+        active = nil
+        current = nil
+        paused = true
+    }
+
+    func resume() throws {
+        paused = false
+        try change(to: Settings.load().shortcut) {}
+    }
 
     private func register(_ key: Shortcut) throws -> EventHotKeyRef {
         guard key.valid else { throw Failure.invalid }
@@ -55,9 +69,14 @@ final class GlobalHotKey {
         return ref
     }
     func probe(_ key: Shortcut) throws {
-        if key != current { UnregisterEventHotKey(try register(key)) }
+        if key != current, UnregisterEventHotKey(try register(key)) != noErr { throw Failure.unregister }
     }
     func change(to key: Shortcut, commit: () throws -> Void) throws {
+        if paused {
+            try probe(key)
+            try commit()
+            return
+        }
         if key == current {
             try commit()
             return

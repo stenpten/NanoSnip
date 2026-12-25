@@ -196,6 +196,7 @@ type settings struct {
 	HotkeyKey             int
 	AutoStart             bool
 	CheckUpdatesOnStartup bool
+	SuppressInFullscreen  bool
 	DefaultSaveFormat     string
 }
 
@@ -227,7 +228,7 @@ func (s settings) label() string {
 }
 
 var configPath = filepath.Join(os.Getenv("LOCALAPPDATA"), "NanoSnip", "settings.json")
-var defaults = settings{HotkeyModifiers: 6, HotkeyKey: 44}
+var defaults = settings{HotkeyModifiers: 6, HotkeyKey: 44, SuppressInFullscreen: true}
 
 func loadSettings() (settings, error) {
 	s := defaults
@@ -275,6 +276,7 @@ func savePreferences(s settings, capture *captureSettings) error {
 	fields["HotkeyModifiers"], _ = json.Marshal(s.HotkeyModifiers)
 	fields["AutoStart"], _ = json.Marshal(s.AutoStart)
 	fields["CheckUpdatesOnStartup"], _ = json.Marshal(s.CheckUpdatesOnStartup)
+	fields["SuppressInFullscreen"], _ = json.Marshal(s.SuppressInFullscreen)
 	if s.DefaultSaveFormat != "" {
 		fields["DefaultSaveFormat"], _ = json.Marshal(s.DefaultSaveFormat)
 	}

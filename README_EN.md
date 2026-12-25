@@ -22,7 +22,8 @@
 
 - **Ready on Windows.** Windows 10 (1903+) and Windows 11 include .NET Framework 4.8 or newer.
 - **About 2.6 MB at idle.** The Windows ZIP is about 2.7 MB. Only the tray app stays open.
-- **Nine Feishu-style vector tools.** Reposition arrows, edit text and number steps. Record a shortcut or build one by hand. Turn on auto-save when you need a local copy.
+- **Nine Feishu-style vector tools.** Reposition arrows, edit text and number steps. Both Windows and macOS can auto-save a PNG or JPG when you copy.
+- **Fullscreen Do Not Disturb.** On by default. Right-click the tray or menu bar icon and choose Pause Hotkey (Game Mode) to give the keys back to your game. Click the icon to capture anytime.
 - **100% offline by default.** Screenshots stay on your device. No telemetry. Startup update checks are opt-in.
 
 ## Windows benchmarks
@@ -38,7 +39,7 @@
 
 ## Quick start
 
-**Windows x64** · Download `NanoSnip-v1.3.0-win-x64.zip` from [GitHub Releases](https://github.com/stenpten/NanoSnip/releases). Extract both files and double-click **`NanoSnip.exe`**. No .NET installation required.
+**Windows x64** · Download `NanoSnip-v1.4.0-win-x64.zip` from [GitHub Releases](https://github.com/stenpten/NanoSnip/releases). Extract both files and double-click **`NanoSnip.exe`**. No .NET installation required.
 
 Press `Ctrl + Shift + A`, drag to select, then press `Enter` to copy. To keep a file too, right-click the tray icon and open Preferences → Screenshot saving (偏好设置 → 截图保存). Enable auto-save, choose a folder and select PNG or JPG.
 

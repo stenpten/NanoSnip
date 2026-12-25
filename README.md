@@ -22,7 +22,8 @@
 
 - **解压即用。** Windows 10 1903+ 与 Windows 11 自带所需的 .NET Framework 4.8 或更高版本。
 - **常驻约 2.6 MB。** Windows 下载包约 2.7 MB。两个程序，只有托盘常驻。
-- **九种飞书风矢量标注。** 箭头、序号和文字都能再编辑。快捷键可录制或手动组合，截图可自动保存。
+- **九种飞书风矢量标注。** 箭头、序号和文字都能再编辑。Windows 与 macOS 均可在复制时自动保存 PNG 或 JPG。
+- **全屏免打扰。** 默认开启。右键托盘或菜单栏，选择「暂停快捷键（游戏模式）」把按键交还游戏。单击图标仍可截图。
 - **默认 100% 离线。** 截图留在本机。无遥测，启动检查更新默认关闭。
 
 ## Windows 实测
@@ -38,7 +39,7 @@
 
 ## 快速开始
 
-**Windows x64** · 从 [GitHub Releases](https://github.com/stenpten/NanoSnip/releases) 下载 `NanoSnip-v1.3.0-win-x64.zip`。完整解压，双击 **`NanoSnip.exe`**。无需安装 .NET。
+**Windows x64** · 从 [GitHub Releases](https://github.com/stenpten/NanoSnip/releases) 下载 `NanoSnip-v1.4.0-win-x64.zip`。完整解压，双击 **`NanoSnip.exe`**。无需安装 .NET。
 
 按 `Ctrl + Shift + A` 框选，按 `Enter` 复制。需要留档时，右键托盘图标，在「偏好设置 → 截图保存」中开启自动保存，选择目录和 PNG 或 JPG 格式。
 

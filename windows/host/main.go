@@ -41,19 +41,6 @@ type settingsCall struct {
 	command string
 	reply   chan string
 }
-type tray struct {
-	window, icon, hotkey              uintptr
-	config                            settings
-	busy                              bool
-	editor                            editor
-	results                           chan result
-	settingsCalls                     chan settingsCall
-	available                         *release
-	checking, notifyCheck, installing bool
-	checkReply                        chan string
-	checked                           chan updateResult
-	installDone                       chan error
-}
 
 // RegisterHotKey must run on the thread that owns the tray window.
 // The pipe worker waits for one reply at a time, leaving the message loop free.
@@ -80,10 +67,32 @@ func (t *tray) request(preferences bool) {
 	}()
 }
 
+func notificationState() uint32 {
+	var state uint32
+	hr, _, _ := queryNotificationState.Call(uintptr(unsafe.Pointer(&state)))
+	if int32(hr) < 0 {
+		return 0 // Fail open if the shell cannot report a state.
+	}
+	return state
+}
+
+func (t *tray) acceptHotkey(id uintptr, query func() uint32) bool {
+	if t.busy || t.installing || t.paused || id == 0 || id != t.hotkey {
+		return false
+	}
+	if t.config.SuppressInFullscreen {
+		switch query() {
+		case 2, 3: // QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN
+			return false
+		}
+	}
+	return true
+}
+
 func windowProc(hwnd, msg, w, l uintptr) uintptr {
 	switch msg {
 	case 0x312: // WM_HOTKEY: swallow the current binding while preferences are open.
-		if !app.busy && app.hotkey != 0 && w == app.hotkey {
+		if app.acceptHotkey(w, notificationState) {
 			app.request(false)
 		}
 	case startCapture:

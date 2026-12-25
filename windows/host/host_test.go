@@ -18,23 +18,128 @@ func TestSettings(t *testing.T) {
 	defer func() { configPath = old }()
 	configPath = filepath.Join(t.TempDir(), "settings.json")
 	s, err := loadSettings()
-	if err != nil || s.label() != "Ctrl+Shift+A" || keys[s.HotkeyKey].vk != 65 {
+	if err != nil || !s.SuppressInFullscreen || s.label() != "Ctrl+Shift+A" || keys[s.HotkeyKey].vk != 65 {
 		t.Fatal(s, err)
 	}
 	if err = os.WriteFile(configPath, []byte(`{"HotkeyKey":90,"HotkeyModifiers":0,"ColorFormat":"RGB"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	s, err = loadSettings()
-	if err != nil || s.label() != "F1" || keys[s.HotkeyKey].vk != 112 {
+	if err != nil || !s.SuppressInFullscreen || s.label() != "F1" || keys[s.HotkeyKey].vk != 112 {
 		t.Fatal(s, err)
 	}
 	s.AutoStart = true
+	s.SuppressInFullscreen = false
 	if err = saveSettings(s); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(configPath)
 	if err != nil || !strings.Contains(string(data), "RGB") || !strings.Contains(string(data), "true") {
 		t.Fatal(string(data), err)
+	}
+	if loaded, err := loadSettings(); err != nil || loaded != s {
+		t.Fatal(loaded, err)
+	}
+}
+
+func TestFullscreenHotkey(t *testing.T) {
+	tr := tray{config: defaults, hotkey: 1}
+	for state := uint32(0); state <= 8; state++ {
+		calls := 0
+		accepted := tr.acceptHotkey(1, func() uint32 { calls++; return state })
+		if calls != 1 || accepted != (state != 2 && state != 3) {
+			t.Fatalf("state %d, accepted %v, queries %d", state, accepted, calls)
+		}
+	}
+	unexpected := func() uint32 { t.Fatal("unexpected shell query"); return 0 }
+	if tr.acceptHotkey(2, unexpected) {
+		t.Fatal("accepted stale ID")
+	}
+	tr.busy = true
+	if tr.acceptHotkey(1, unexpected) {
+		t.Fatal("accepted during preferences")
+	}
+	tr.busy = false
+	tr.config.SuppressInFullscreen = false
+	if !tr.acceptHotkey(1, unexpected) {
+		t.Fatal("disabled DND blocked capture")
+	}
+}
+
+func TestPausedPreferences(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	old := configPath
+	defer func() { configPath = old }()
+	configPath = filepath.Join(t.TempDir(), "settings.json")
+	tr := tray{}
+	if err := tr.apply(settings{HotkeyModifiers: 7, HotkeyKey: 113, SuppressInFullscreen: true}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if tr.hotkey != 0 {
+			unregisterHotkey.Call(0, tr.hotkey)
+		}
+	}()
+	claim := func(key int) {
+		t.Helper()
+		if ok, _, err := registerHotkey.Call(0, 42, 0x4007, keys[key].vk); ok == 0 {
+			t.Fatal("binding was not released", key, err)
+		}
+	}
+	defer unregisterHotkey.Call(0, 42)
+	tr.togglePause()
+	if !tr.paused || tr.hotkey != 0 || tr.tooltip() != "NanoSnip（快捷键已暂停）" || tr.acceptHotkey(1, nil) {
+		t.Fatal("pause failed")
+	}
+	claim(113)
+	if reply := tr.handleSettings("CheckHotkey 7 113"); reply != "Conflict" {
+		t.Fatal("failed to probe original shortcut", reply)
+	}
+	unregisterHotkey.Call(0, 42)
+	path := base64.StdEncoding.EncodeToString([]byte(t.TempDir()))
+	command := "ApplySettings 7 112 0 jpg 1 1 " + path
+	if err := os.Mkdir(configPath+".host.tmp", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if reply := tr.handleSettings(command + " 0"); !strings.HasPrefix(reply, "Error ") ||
+		!tr.paused || tr.hotkey != 0 || tr.config.HotkeyKey != 113 || !tr.config.SuppressInFullscreen {
+		t.Fatal("failed paused save", reply, tr.config)
+	}
+	claim(112)
+	unregisterHotkey.Call(0, 42)
+	if err := os.Remove(configPath + ".host.tmp"); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"CheckHotkey 7 112", command + " 0", command, "ApplySettings 7 112 0 jpg 1", "ApplySettings 7 112 0 jpg"} {
+		if reply := tr.handleSettings(cmd); reply != "OK" || !tr.paused || tr.hotkey != 0 {
+			t.Fatal(cmd, reply, tr.hotkey)
+		}
+		claim(112)
+		unregisterHotkey.Call(0, 42)
+	}
+	if saved, err := loadSettings(); err != nil || saved != tr.config || saved.HotkeyKey != 112 || saved.SuppressInFullscreen {
+		t.Fatal("paused settings or legacy request", saved, err)
+	}
+	claim(112)
+	if reply := tr.handleSettings(command + " 1"); reply != "Conflict" || tr.config.SuppressInFullscreen {
+		t.Fatal("conflicting save", reply)
+	}
+	tr.togglePause()
+	if tr.paused || tr.hotkey != 0 || tr.tooltip() != "NanoSnip" {
+		t.Fatal("resume conflict")
+	}
+	unregisterHotkey.Call(0, 42)
+	tr.togglePause()
+	if reply := tr.handleSettings(command + " 1"); reply != "OK" || !tr.config.SuppressInFullscreen {
+		t.Fatal("re-enable DND", reply)
+	}
+	tr.togglePause()
+	if tr.paused || tr.hotkey == 0 || tr.tooltip() != "NanoSnip" {
+		t.Fatal("resume failed")
+	}
+	if ok, _, _ := registerHotkey.Call(0, 42, 0x4007, keys[112].vk); ok != 0 {
+		t.Fatal("resumed shortcut is not registered")
 	}
 }
 
@@ -64,7 +169,7 @@ func TestCapturePreferences(t *testing.T) {
 			t.Fatal("lost capture preferences", string(data), err)
 		}
 	}
-	for _, suffix := range []string{"0 ???", "2 " + path, "1 Li4="} {
+	for _, suffix := range []string{"0 ???", "2 " + path, "1 Li4=", "1 " + path + " 2"} {
 		if reply := tr.handleSettings("ApplySettings 6 44 0 jpg 1 " + suffix); !strings.HasPrefix(reply, "Error ") {
 			t.Fatal("invalid input accepted", suffix)
 		}
